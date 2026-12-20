@@ -826,7 +826,7 @@ func _draw() -> void:
 	_draw_bar(Vector2(x + 150, 53), 200, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
 	draw_string(f, Vector2(x, 88), "한 게이지 %d / %d" % [han_gauge, HAN_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
 	_draw_bar(Vector2(x + 150, 79), 200, float(han_gauge) / HAN_MAX, Color(0.7, 0.4, 0.9))
-	var next_txt := "쉬는 중 (공격 안 함)" if cur_pattern == "rest" else PATTERN_TEXT.get(cur_pattern, "")
+	var next_txt: String = "쉬는 중 (공격 안 함)" if cur_pattern == "rest" else PATTERN_TEXT.get(cur_pattern, "")
 	if angry:
 		next_txt += " (화남: 더 넓게)"
 	if shrink:
