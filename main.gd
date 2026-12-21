@@ -25,7 +25,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 어려워짐"
+const VERSION := "12-21 몸싸움"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -117,6 +117,7 @@ var resting := false
 var reflecting := false
 var vulnerable := false
 var blocking := false
+var grappling := false          # 이번 턴 들고 쓰기 카드를 씀 (닿음 피해 없음)
 var mugarok := {}
 var companions: Array = []
 var materials := 3
@@ -211,7 +212,7 @@ func _start_battle() -> void:
 	talismans.clear()
 	ropes.clear()
 	angry = false; shrink = false; rooted = false; resting = false
-	reflecting = false; vulnerable = false; blocking = false; boost = false
+	reflecting = false; vulnerable = false; blocking = false; boost = false; grappling = false
 	action_tokens = ACTION_PER_TURN
 	pattern = 0
 	aim = -1
@@ -565,6 +566,8 @@ func _ghost_turn() -> void:
 			player_hp -= 1
 			_float("-1", hex_to_pixel(player) + Vector2(-8, -30), Color(1, 0.3, 0.3))
 			message = "공격을 맞았어요..."
+	elif dist(player, ghost) == 1 and grappling:
+		message = "몸싸움 중이라 귀신에게 닿아도 버텼어요"
 	elif dist(player, ghost) == 1 and not blocking and not reflecting:
 		player_hp -= 1
 		_float("-1 닿음", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
@@ -698,6 +701,8 @@ func _play_card(idx: int, h: Vector2i) -> void:
 						message = "금줄을 쳤어요. 3턴 동안 귀신이 못 지나가요"
 	if used:
 		run["card_use"][id] = int(run["card_use"].get(id, 0)) + 1
+		if CARDS[id]["type"] == "attack" and CARDS[id]["kind"] == "들고 쓰기":
+			grappling = true
 		var where := "" if CARDS[id].get("instant", false) else " (%s)" % tile_name(h)
 		battle_log.append("%d턴 나: %s%s → %s" % [turn, CARDS[id]["name"], where, message])
 	if used and mode == "battle" and idx < hand.size() and hand[idx] == id:
@@ -773,6 +778,7 @@ func _on_end_turn() -> void:
 	if mode == "battle" and not game_over:
 		blocking = false
 		reflecting = false
+		grappling = false
 		action_tokens = ACTION_PER_TURN
 		if turn % 2 == 0:
 			han_tokens += HAN_PER_TURN
@@ -899,6 +905,8 @@ func _draw() -> void:
 	draw_rect(Rect2(p - Vector2(12, 12), Vector2(24, 24)), Color(0.95, 0.85, 0.4))
 	if blocking or reflecting:
 		draw_arc(p, 21, 0, TAU, 32, Color(0.5, 0.8, 1.0), 3.0)
+	if grappling:
+		draw_arc(p, 25, 0, TAU, 32, Color(1.0, 0.6, 0.25), 2.0)
 	# 왼쪽 정보
 	draw_string(f, Vector2(20, 30), "턴 %d   (지도 %d / %d층)" % [turn, cur_floor + 1, FLOORS], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 	draw_string(f, Vector2(20, 58), "내 체력 %d / 5" % player_hp, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
@@ -950,7 +958,7 @@ func _draw() -> void:
 	for pt in g["patterns"]:
 		cycle.append(PATTERN_TEXT[pt])
 	draw_string(f, Vector2(x, 156), "공격 순서: " + " → ".join(PackedStringArray(cycle)), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
-	draw_string(f, Vector2(x, 176), "이동: 한 턴에 %d칸 · 바로 옆에 있으면 닿아서 1 피해" % int(g["speed"]), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
+	draw_string(f, Vector2(x, 176), "이동: 한 턴에 %d칸 · 바로 옆이면 닿아서 1 피해 (들고 쓰기 쓴 턴은 괜찮음)" % int(g["speed"]), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
 	if g["reflect"]:
 		draw_string(f, Vector2(x, 196), "반사: 던지기 카드로 때리면 내 체력 -1", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(1, 0.4, 0.4))
 	var ry := 222.0
