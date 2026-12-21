@@ -25,7 +25,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 몸싸움"
+const VERSION := "12-21 몸싸움 카드"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -36,7 +36,7 @@ const CARDS := {
 	"pat":      {"name": "팥 뿌리기", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 1, 한 턴 못 움직임"},
 	"water":    {"name": "성수", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 2"},
 	"arrow":    {"name": "하마야 화살", "type": "attack", "kind": "던지기", "desc": "한 줄 4칸까지, 피해 2"},
-	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 3"},
+	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 3, 이번 턴 닿아도 안 다침", "grapple": true},
 	"bell":     {"name": "방울", "type": "attack", "kind": "들고 쓰기", "desc": "주변 6칸, 피해 1, 밀어냄", "instant": true},
 	"mirror":   {"name": "팔괘 거울", "type": "attack", "kind": "들고 쓰기", "desc": "이번 턴 막고 되돌림", "instant": true},
 	"silver":   {"name": "은 단검", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 1, 다음 피해 1.5배"},
@@ -701,7 +701,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 						message = "금줄을 쳤어요. 3턴 동안 귀신이 못 지나가요"
 	if used:
 		run["card_use"][id] = int(run["card_use"].get(id, 0)) + 1
-		if CARDS[id]["type"] == "attack" and CARDS[id]["kind"] == "들고 쓰기":
+		if CARDS[id].get("grapple", false):
 			grappling = true
 		var where := "" if CARDS[id].get("instant", false) else " (%s)" % tile_name(h)
 		battle_log.append("%d턴 나: %s%s → %s" % [turn, CARDS[id]["name"], where, message])
@@ -958,7 +958,7 @@ func _draw() -> void:
 	for pt in g["patterns"]:
 		cycle.append(PATTERN_TEXT[pt])
 	draw_string(f, Vector2(x, 156), "공격 순서: " + " → ".join(PackedStringArray(cycle)), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
-	draw_string(f, Vector2(x, 176), "이동: 한 턴에 %d칸 · 바로 옆이면 닿아서 1 피해 (들고 쓰기 쓴 턴은 괜찮음)" % int(g["speed"]), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
+	draw_string(f, Vector2(x, 176), "이동: 한 턴에 %d칸 · 바로 옆이면 닿아서 1 피해 (복숭아나무 쓴 턴은 괜찮음)" % int(g["speed"]), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
 	if g["reflect"]:
 		draw_string(f, Vector2(x, 196), "반사: 던지기 카드로 때리면 내 체력 -1", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(1, 0.4, 0.4))
 	var ry := 222.0
