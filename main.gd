@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 귀신 실력"
+const VERSION := "12-21 부채질"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -58,7 +58,7 @@ const ALLY_CARDS := {
 	"c_doll":     {"name": "대신 맞기", "type": "ally", "from": "버려진 인형", "desc": "이번 턴 공격을 한 번 대신 맞아 줌", "instant": true, "act": 1, "han": 2},
 	"c_umbrella": {"name": "빗물 받기", "type": "ally", "from": "찢어진 우산", "desc": "내 주변 1칸 한 얼룩을 모두 지움", "instant": true, "act": 1, "han": 1},
 	"c_mirror":   {"name": "비춰 보기", "type": "ally", "from": "깨진 거울", "desc": "모르는 한 풀기 반응 하나를 알려 줌", "instant": true, "act": 1, "han": 1},
-	"c_fan":      {"name": "부채질", "type": "ally", "from": "불탄 부채", "desc": "바로 옆 귀신을 1칸 밀어냄, 피해 없음", "act": 1, "han": 1},
+	"c_fan":      {"name": "부채질", "type": "ally", "from": "불탄 부채", "desc": "바로 옆 귀신을 1칸 밀어냄. 밀린 칸의 부적·내 얼룩이 바로 발동, 벽·금줄에 막히면 부딪혀 피해 1.5", "act": 1, "han": 1},
 }
 const ALLY_ORDER := ["c_doll", "c_umbrella", "c_mirror", "c_fan"]
 # 귀신 능력 카드 (라오루식: 귀신이 쓰는 패턴·특징을 카드로, 한을 풀면 3장 중 1장)
@@ -1107,11 +1107,28 @@ func _play_card(idx: int, h: Vector2i) -> void:
 				action_tokens -= 1
 				han_tokens -= 1
 				var away: Vector2i = ghost + (ghost - player)
-				if away in cells and away != player:
+				_fx_toward("gust", hex_to_pixel(player), hex_to_pixel(ghost), 1.4)
+				if away in cells and away != player and not ropes.has(away):
 					ghost = away
 					message = "부채질로 귀신을 1칸 밀어냈어요"
+					# 밀린 칸에 부적이나 내 얼룩이 있으면 바로 발동
+					if ghost in talismans:
+						talismans.erase(ghost)
+						_fx("burst", hex_to_pixel(ghost) + Vector2(0, 14), 1.36)
+						var km := message
+						hit_ghost("놓아두기", 2.0)
+						message = km + " 부적 위로 밀려나 발동! " + message
+					elif ghost in my_stains:
+						my_stains.erase(ghost)
+						var km2 := message
+						hit_ghost("놓아두기", 1.5)
+						message = km2 + " 내 얼룩 위로 밀려나 발동! " + message
 				else:
-					message = "부채질했지만 귀신이 더 밀려날 곳이 없어요"
+					# 벽이나 금줄에 막히면 부딪혀서 피해
+					_fx("crit", hex_to_pixel(ghost) + Vector2(-6, 10), 1.0)
+					var km3 := "부채질로 밀었지만 막혀서 부딪혔어요!"
+					hit_ghost("부딪힘", 1.5)
+					message = km3 + " " + message
 			elif id.begins_with("g_"):
 				_play_ghost_card(id, h)
 			elif CARDS[id]["type"] == "soothe":
