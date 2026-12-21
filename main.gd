@@ -18,7 +18,7 @@ const HAN_PER_TURN := 1          # 2턴마다 1개
 const ITEMS := ["실과 바늘", "새 옷", "천 조각", "한지"]
 const REACT := {"좋음": {"chance": 70, "amount": 3}, "보통": {"chance": 50, "amount": 1}, "나쁨": {"chance": 25, "amount": 1}}
 const OUTCOMES := [-2, -1, 0, 2, 3]
-const OUTCOME_DIST := {"좋음": [40, 30, 20, 10, 0], "보통": [15, 35, 30, 15, 5], "나쁨": [5, 15, 30, 30, 20]}
+const OUTCOME_DIST := {"좋음": [50, 30, 15, 5, 0], "보통": [15, 35, 30, 15, 5], "나쁨": [5, 15, 30, 30, 20]}
 const OUTCOME_HINT := {"좋음": "주로 -2~-1", "보통": "주로 -1~0", "나쁨": "주로 0~+2"}
 const TALISMAN_MAX := 2
 const STEP_UP := {"나쁨": "보통", "보통": "좋음", "좋음": "좋음"}
@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 상점·이벤트"
+const VERSION := "12-21 움직이는 귀신"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -58,22 +58,22 @@ const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror",
 
 # ---------- 귀신 ----------
 const GHOSTS := [
-	{"name": "찢어진 우산", "grade": "縛", "han": "슬픔", "hp": 10.0, "han_max": 9,
+	{"name": "찢어진 우산", "grade": "縛", "han": "슬픔", "hp": 10.0, "han_max": 7,
 	 "resist": {"던지기": 1.5, "들고 쓰기": 1.0, "놓아두기": 0.5},
-	 "patterns": ["ring", "line", "chase"], "speed": 1, "stain": 2, "reflect": false,
+	 "patterns": ["ring", "line", "chase"], "speed": 1, "stain": 4, "reflect": false,
 	 "react": {"달래기": "좋음", "사연 묻기": "보통", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "실과 바늘",
 	 "hint": "...비가 그치질 않아... 아무도 날 다시 펴 주지 않아..."},
-	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 9,
+	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 7,
 	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
 	 "patterns": ["ring", "chase"], "speed": 2, "keep": 1, "reflect": false,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "새 옷",
 	 "hint": "...안 놓을 거야... 넌 계속 나랑 놀아야 해... 이 옷은 너무 더러워..."},
-	{"name": "깨진 거울", "grade": "怨", "han": "억울", "hp": 14.0, "han_max": 12,
+	{"name": "깨진 거울", "grade": "怨", "han": "억울", "hp": 14.0, "han_max": 10,
 	 "resist": {"던지기": 0.5, "들고 쓰기": 1.5, "놓아두기": 1.0},
 	 "patterns": ["double", "chase", "ring"], "speed": 1, "reflect": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "나쁨", "아이템 주기": "나쁨"}, "item": "천 조각",
 	 "hint": "...내가 깬 게 아니야... 아무도 내 말을 안 들어... 금이 간 얼굴을 가리고 싶어..."},
-	{"name": "불탄 부채", "grade": "縛", "han": "분노", "hp": 10.0, "han_max": 9,
+	{"name": "불탄 부채", "grade": "縛", "han": "분노", "hp": 10.0, "han_max": 7,
 	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
 	 "patterns": ["fan", "ring"], "speed": 1, "reflect": false, "stain": 2,
 	 "react": {"달래기": "나쁨", "사연 묻기": "나쁨", "타이르기": "보통", "아이템 주기": "좋음"}, "item": "한지",
@@ -623,20 +623,11 @@ func _ghost_turn() -> void:
 	else:
 		message = "피했어요"
 	battle_log.append(atk_line + " → " + message)
-	# 한 얼룩: 시간 줄이고, 얼룩 남기는 귀신이면 공격한 칸에 새로 남김
+	# 한 얼룩: 시간 줄이기 (새 얼룩은 귀신이 지나간 자리에 남음)
 	for k in stains.keys():
 		stains[k] = int(stains[k]) - 1
 		if stains[k] <= 0:
 			stains.erase(k)
-	var n_stain := int(g.get("stain", 0))
-	if n_stain > 0 and danger.size() > 0:
-		var pool := danger.duplicate()
-		pool.shuffle()
-		var made := []
-		for h in pool.slice(0, n_stain):
-			stains[h] = 3
-			made.append(tile_name(h))
-		battle_log.append("%d턴 귀신: 한 얼룩을 남김 [%s]" % [turn, " ".join(PackedStringArray(made))])
 	# 얼룩 위에 서 있으면 벌칙
 	if stains.has(player):
 		_stain_penalty()
@@ -659,14 +650,32 @@ func _ghost_turn() -> void:
 		battle_log.append("%d턴 귀신: 묶여서 못 움직임 (%s)" % [turn, tile_name(ghost)])
 	else:
 		for step in int(g["speed"]):
-			if dist(player, ghost) <= int(g.get("keep", 2)):
-				break
 			var best := ghost
-			for d in DIRS:
-				var h: Vector2i = ghost + d
-				if h in cells and h != player and not ropes.has(h) and dist(h, player) < dist(best, player):
-					best = h
+			if dist(player, ghost) <= int(g.get("keep", 2)):
+				# 가까이 왔으면 멈추지 않고 옆으로 한 칸 돌기 (첫 걸음만)
+				if step > 0:
+					break
+				var side := []
+				for d in DIRS:
+					var h: Vector2i = ghost + d
+					if h in cells and h != player and not ropes.has(h) and dist(h, player) == dist(ghost, player):
+						side.append(h)
+				if side.is_empty():
+					break
+				best = side.pick_random()
+			else:
+				for d in DIRS:
+					var h: Vector2i = ghost + d
+					if h in cells and h != player and not ropes.has(h) and dist(h, player) < dist(best, player):
+						best = h
+			if best == ghost:
+				break
+			var left := ghost
 			ghost = best
+			# 얼룩 남기는 귀신은 지나간 자리에 남김
+			if int(g.get("stain", 0)) > 0:
+				stains[left] = int(g["stain"])
+				battle_log.append("%d턴 귀신: 지나간 자리에 한 얼룩 (%s, %d턴)" % [turn, tile_name(left), int(g["stain"])])
 			if ghost in talismans:
 				talismans.erase(ghost)
 				var before := ghost_index
@@ -1058,7 +1067,7 @@ func _draw() -> void:
 	ry = _wrap(f, x, ry, W, "공격 순서: " + " → ".join(PackedStringArray(cycle)) + " · 한 턴에 %d칸 이동" % int(g["speed"]), 14, Color(0.85, 0.85, 0.85))
 	ry = _wrap(f, x, ry, W, "바로 옆이면 닿아서 체력 -1 (복숭아나무 쓴 턴은 괜찮음)", 14, Color(0.85, 0.85, 0.85))
 	if int(g.get("stain", 0)) > 0:
-		ry = _wrap(f, x, ry, W, "남김: 공격한 칸에 한 얼룩 %d개 (밟으면 한 토큰 -1)" % int(g["stain"]), 14, Color(0.8, 0.55, 1.0))
+		ry = _wrap(f, x, ry, W, "남김: 지나간 자리에 한 얼룩, %d턴 동안 (밟으면 한 토큰 -1)" % int(g["stain"]), 14, Color(0.8, 0.55, 1.0))
 	if g["reflect"]:
 		ry = _wrap(f, x, ry, W, "반사: 던지기로 때리면 내 체력 -1", 14, Color(1, 0.4, 0.4))
 	ry += 14
