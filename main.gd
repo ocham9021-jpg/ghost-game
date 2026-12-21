@@ -25,7 +25,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 영리한 귀신"
+const VERSION := "12-21 턴별 기록"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -130,6 +130,7 @@ var last_step := 1
 var runs: Array = []             # 지난 판 기록
 var run := {}                    # 이번 판 기록
 var battle_turn0 := 0
+var battle_log: Array = []        # 턴별 기록 (이번 싸움)
 var battle_hp0 := 5
 var prev_mode := ""
 var rec_page := 0
@@ -215,6 +216,8 @@ func _start_battle() -> void:
 	draw_pile.clear(); discard.clear(); hand.clear()
 	items_left = ITEMS.duplicate()
 	item_pick = 0
+	battle_log = []
+	battle_log.append("%d턴 시작: 나 %s, 귀신 %s" % [turn, tile_name(Vector2i(-2, 1)), tile_name(Vector2i(2, -1))])
 	battle_turn0 = turn
 	battle_hp0 = player_hp
 	for id in deck_counts:
@@ -544,6 +547,10 @@ func _update_chase() -> void:
 
 func _ghost_turn() -> void:
 	_update_chase()
+	var atk_names := []
+	for pn in cur_pattern.split("+"):
+		atk_names.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "rest": "쉼"}.get(pn, pn))
+	var atk_line := "%d턴 귀신: %s 공격 [%s]" % [turn, "+".join(PackedStringArray(atk_names)), tiles_text(danger)]
 	if player in danger:
 		if reflecting:
 			message = "팔괘 거울로 막고 되돌렸어요!"
@@ -563,6 +570,7 @@ func _ghost_turn() -> void:
 		message = "귀신이 제물상 앞에서 쉬었어요"
 	else:
 		message = "피했어요"
+	battle_log.append(atk_line + " → " + message)
 	if player_hp <= 0:
 		_lose()
 		return
@@ -574,8 +582,10 @@ func _ghost_turn() -> void:
 		ropes[k] = int(ropes[k]) - 1
 		if ropes[k] <= 0:
 			ropes.erase(k)
+	var g_from := ghost
 	if rooted:
 		rooted = false
+		battle_log.append("%d턴 귀신: 묶여서 못 움직임 (%s)" % [turn, tile_name(ghost)])
 	else:
 		for step in int(g["speed"]):
 			if dist(player, ghost) <= 1:
@@ -594,6 +604,9 @@ func _ghost_turn() -> void:
 				if mode != "battle" or game_over or ghost_index != before:
 					return
 				message = keep_msg + "  귀신이 부적을 밟았어요! " + message
+				battle_log.append("%d턴 귀신: 부적을 밟음 (%s)" % [turn, tile_name(ghost)])
+		if ghost != g_from:
+			battle_log.append("%d턴 귀신: %s → %s 이동" % [turn, tile_name(g_from), tile_name(ghost)])
 	_plan_attack()
 
 # ================= 카드 쓰기 =================
@@ -679,6 +692,8 @@ func _play_card(idx: int, h: Vector2i) -> void:
 						message = "금줄을 쳤어요. 3턴 동안 귀신이 못 지나가요"
 	if used:
 		run["card_use"][id] = int(run["card_use"].get(id, 0)) + 1
+		var where := "" if CARDS[id].get("instant", false) else " (%s)" % tile_name(h)
+		battle_log.append("%d턴 나: %s%s → %s" % [turn, CARDS[id]["name"], where, message])
 	if used and mode == "battle" and idx < hand.size() and hand[idx] == id:
 		hand.remove_at(idx)
 		discard.append(id)
@@ -743,6 +758,7 @@ func _on_block() -> void:
 	han_tokens -= 1
 	blocking = true
 	message = "이번 턴 공격을 막아요"
+	battle_log.append("%d턴 나: 막기" % turn)
 	_build_battle_ui()
 
 func _on_end_turn() -> void:
@@ -798,6 +814,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			aim = -1
 			_play_card(idx, h)
 		elif h in cells and h != ghost and dist(h, player) == 1 and action_tokens >= 1:
+			battle_log.append("%d턴 나: %s → %s 이동" % [turn, tile_name(player), tile_name(h)])
 			player = h
 			action_tokens -= 1
 			message = "이동했어요"
@@ -851,6 +868,7 @@ func _draw() -> void:
 			draw_polyline(inner, aim_col, 4.0)
 		elif aim_id == "" and dist(h, player) == 1 and action_tokens >= 1 and h != ghost and not game_over:
 			draw_polyline(inner, Color(0.3, 0.95, 0.5), 4.0)
+		draw_string(f, hex_to_pixel(h) + Vector2(-9, 26), tile_name(h), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.3))
 		if ropes.has(h):
 			draw_polyline(inner, Color(0.95, 0.95, 0.8), 2.0)
 			draw_string(f, hex_to_pixel(h) + Vector2(-6, 6), str(ropes[h]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
@@ -1305,7 +1323,7 @@ func _save_runs() -> void:
 
 func _record_battle(how: String) -> void:
 	run["battles"].append({"ghost": g["name"], "grade": g["grade"], "end": how,
-		"turns": turn - battle_turn0 + 1, "hurt": maxi(battle_hp0 - player_hp, 0), "floor": cur_floor + 1})
+		"turns": turn - battle_turn0 + 1, "hurt": maxi(battle_hp0 - player_hp, 0), "floor": cur_floor + 1, "log": battle_log})
 
 func _finish_run(result: String) -> void:
 	if run.get("result", "") != "":
@@ -1319,7 +1337,7 @@ func _finish_run(result: String) -> void:
 		runs.pop_front()
 	_save_runs()
 
-func run_text(r: Dictionary) -> String:
+func run_text(r: Dictionary, detail := false) -> String:
 	var lines := []
 	lines.append("[%s] %s" % [r.get("date", ""), r.get("result", "진행 중")])
 	var bs := []
@@ -1340,6 +1358,12 @@ func run_text(r: Dictionary) -> String:
 	for k in keys.slice(0, 5):
 		top.append("%s %d번" % [CARDS[k]["name"], int(use[k])])
 	lines.append("많이 쓴 카드: " + ", ".join(PackedStringArray(top)))
+	if detail:
+		for b in r.get("battles", []):
+			lines.append("")
+			lines.append("== %d층 %s 턴별 기록 ==" % [int(b["floor"]), b["ghost"]])
+			for l in b.get("log", []):
+				lines.append("  " + str(l))
 	return "\n".join(PackedStringArray(lines))
 
 func _show_records() -> void:
@@ -1362,7 +1386,7 @@ func _rec_turn(d: int) -> void:
 func _copy_records() -> void:
 	var all := []
 	for i in range(runs.size() - 1, -1, -1):
-		all.append(run_text(runs[i]))
+		all.append(run_text(runs[i], true))
 	DisplayServer.clipboard_set("\n\n".join(PackedStringArray(all)))
 	message = "기록을 복사했어요. Claude에게 붙여 넣어 보세요."
 	queue_redraw()
@@ -1397,3 +1421,21 @@ func _draw_records(f: Font) -> void:
 		y += 182
 	if message != "" and message.begins_with("기록을"):
 		draw_string(f, Vector2(500, 686), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.6, 1, 0.6))
+
+
+# ================= 칸 이름 (A1 ~ I5) =================
+const ROW_LETTERS := "ABCDEFGHI"
+
+func tile_name(h: Vector2i) -> String:
+	var r := h.y
+	if r < -RADIUS or r > RADIUS:
+		return "?"
+	var q_min := maxi(-RADIUS, -r - RADIUS)
+	return "%s%d" % [ROW_LETTERS[r + RADIUS], h.x - q_min + 1]
+
+func tiles_text(list: Array) -> String:
+	var names := []
+	for h in list:
+		names.append(tile_name(h))
+	names.sort()
+	return " ".join(PackedStringArray(names))
