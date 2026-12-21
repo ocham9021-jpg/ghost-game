@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 효과"
+const VERSION := "12-21 부채 바람"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -176,6 +176,7 @@ const FX := {
 	"calm": {"n": 28, "w": 56, "h": 54, "cols": 6, "px": 28, "py": 47, "fps": 20, "loop": false},
 	"crit": {"n": 28, "w": 108, "h": 68, "cols": 5, "px": 42, "py": 53, "fps": 30, "loop": false},
 	"ember": {"n": 48, "w": 88, "h": 50, "cols": 6, "px": 44, "py": 43, "fps": 12, "loop": true},
+	"gust": {"n": 24, "w": 92, "h": 52, "cols": 4, "px": 6, "py": 25, "fps": 20, "loop": true},
 	"firebreath": {"n": 23, "w": 80, "h": 58, "cols": 5, "px": 6, "py": 36, "fps": 15, "loop": true},
 	"freed": {"n": 54, "w": 96, "h": 116, "cols": 9, "px": 48, "py": 102, "fps": 15, "loop": false},
 	"hands": {"n": 48, "w": 100, "h": 58, "cols": 6, "px": 50, "py": 50, "fps": 15, "loop": false},
@@ -194,6 +195,8 @@ const FX := {
 var fx_tex := {}
 var fx_list: Array = []          # {id, pos, t, sc, speed, rot, flip, life, any}
 var fx_clock := 0.0
+var fan_from := Vector2i.ZERO      # 부채꼴 공격을 정한 자리
+var fan_dir := Vector2i.ZERO
 var log_lines: Array = []        # 최근 일 기록
 var hover_hex := Vector2i(99, 99)
 const CARD_BASE := {"salt": 2.0, "pat": 1.0, "water": 2.0, "arrow": 2.0, "peach": 3.0, "silver": 1.0, "talisman": 2.0}
@@ -597,6 +600,8 @@ func _pattern_tiles(p: String) -> Array[Vector2i]:
 			var dir := _toward_player()
 			var di := DIRS.find(dir)
 			var cone := [dir, DIRS[(di + 1) % 6], DIRS[(di + 5) % 6]]
+			fan_from = ghost
+			fan_dir = dir
 			for dv in cone:
 				for k in range(1, 3 if not angry else 4):
 					var h: Vector2i = ghost + dv * k
@@ -676,7 +681,11 @@ func _ghost_turn() -> void:
 		atk_names.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "rest": "쉼"}.get(pn, pn))
 	var atk_line := "%d턴 귀신: %s 공격 [%s]" % [turn, "+".join(PackedStringArray(atk_names)), tiles_text(danger)]
 	if "fan" in cur_pattern.split("+") and danger.size() > 0:
-		_fx_toward("firebreath", hex_to_pixel(ghost), hex_to_pixel(player), 2.0)
+		# 부채 한 번 확: 뜨거운 바람 (정한 자리·방향 그대로, 짧게 나타났다 사라짐)
+		var fa := hex_to_pixel(fan_from)
+		var fb := hex_to_pixel(fan_from + fan_dir)
+		_fx("gust", fa + (fb - fa) * 0.25, 3.0 if angry else 2.4, 1.4, (fb - fa).angle(), false, 0.75)
+		fx_list[-1]["fade"] = true
 	if player in danger:
 		if reflecting:
 			message = "팔괘 거울로 막고 되돌렸어요!"
@@ -1741,7 +1750,7 @@ func _fx_done(e: Dictionary) -> bool:
 		return float(e["t"]) >= float(m["n"]) / float(m["fps"])
 	return float(e["t"]) * float(m["fps"]) >= float(m["n"])
 
-func _draw_fx_at(id: String, at: Vector2, time: float, sc: float, rot := 0.0, flip := false) -> void:
+func _draw_fx_at(id: String, at: Vector2, time: float, sc: float, rot := 0.0, flip := false, alpha := 1.0) -> void:
 	var m: Dictionary = FX[id]
 	var n := int(m["n"])
 	var fr := int(time * float(m["fps"]))
@@ -1755,13 +1764,18 @@ func _draw_fx_at(id: String, at: Vector2, time: float, sc: float, rot := 0.0, fl
 	var src := Rect2(float(fr % cols) * w, float(floori(float(fr) / float(cols))) * h, w, h)
 	var piv := Vector2(float(m["px"]), float(m["py"]))
 	draw_set_transform(at, rot, Vector2(-sc if flip else sc, sc))
-	draw_texture_rect_region(_fx_texture(id), Rect2(-piv, Vector2(w, h)), src)
+	draw_texture_rect_region(_fx_texture(id), Rect2(-piv, Vector2(w, h)), src, Color(1, 1, 1, alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_fx_list(battle: bool) -> void:
 	for e in fx_list:
 		if battle or bool(e["any"]):
-			_draw_fx_at(e["id"], e["pos"], float(e["t"]), float(e["sc"]), float(e["rot"]), bool(e["flip"]))
+			var al := 1.0
+			if e.get("fade", false):
+				var tt := float(e["t"])
+				var lf := float(e["life"])
+				al = clampf(tt / 0.1, 0.0, 1.0) * clampf((lf - tt) / 0.35, 0.0, 1.0)
+			_draw_fx_at(e["id"], e["pos"], float(e["t"]), float(e["sc"]), float(e["rot"]), bool(e["flip"]), al)
 
 func _stain_fx() -> String:
 	var nm: String = g.get("name", "")
