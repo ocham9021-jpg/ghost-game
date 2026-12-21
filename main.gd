@@ -8,13 +8,13 @@ const SIZE := 36.0
 const RADIUS := 4
 const CENTER := Vector2(640, 280)
 const DIRS := [Vector2i(1,0), Vector2i(1,-1), Vector2i(0,-1), Vector2i(-1,0), Vector2i(-1,1), Vector2i(0,1)]
-const ACTION_PER_TURN := 3
+const ACTION_PER_TURN := 2
 const HAN_MAX := 6
 const DECK_MAX := 10
 const COPY_MAX := 3
 const HAND_MAX := 4
 const DRAW_PER_TURN := 4
-const HAN_PER_TURN := 1
+const HAN_PER_TURN := 1          # 2턴마다 1개
 const ITEMS := ["실과 바늘", "새 옷", "천 조각"]
 const REACT := {"좋음": {"chance": 70, "amount": 3}, "보통": {"chance": 50, "amount": 1}, "나쁨": {"chance": 25, "amount": 1}}
 const STEP_UP := {"나쁨": "보통", "보통": "좋음", "좋음": "좋음"}
@@ -25,7 +25,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 싸움마다 저장"
+const VERSION := "12-21 어려워짐"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -54,17 +54,17 @@ const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror",
 
 # ---------- 귀신 ----------
 const GHOSTS := [
-	{"name": "찢어진 우산", "grade": "縛", "han": "슬픔", "hp": 10.0,
+	{"name": "찢어진 우산", "grade": "縛", "han": "슬픔", "hp": 10.0, "han_max": 9,
 	 "resist": {"던지기": 1.5, "들고 쓰기": 1.0, "놓아두기": 0.5},
 	 "patterns": ["ring", "line", "chase"], "speed": 1, "reflect": false,
 	 "react": {"달래기": "좋음", "사연 묻기": "보통", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "실과 바늘",
 	 "hint": "...비가 그치질 않아... 아무도 날 다시 펴 주지 않아..."},
-	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 10.0,
+	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 9,
 	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
 	 "patterns": ["ring", "chase"], "speed": 2, "reflect": false,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "새 옷",
 	 "hint": "...안 놓을 거야... 넌 계속 나랑 놀아야 해... 이 옷은 너무 더러워..."},
-	{"name": "깨진 거울", "grade": "怨", "han": "억울", "hp": 14.0,
+	{"name": "깨진 거울", "grade": "怨", "han": "억울", "hp": 14.0, "han_max": 12,
 	 "resist": {"던지기": 0.5, "들고 쓰기": 1.5, "놓아두기": 1.0},
 	 "patterns": ["double", "chase", "ring"], "speed": 1, "reflect": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "나쁨", "아이템 주기": "나쁨"}, "item": "천 조각",
@@ -103,6 +103,7 @@ var ropes := {}                  # 칸 -> 남은 턴
 var player_hp := 5
 var ghost_hp := 10.0
 var han_gauge := HAN_MAX
+var han_max := HAN_MAX
 var action_tokens := ACTION_PER_TURN
 var han_tokens := 3
 var items_left: Array = ITEMS.duplicate()
@@ -205,7 +206,8 @@ func _start_battle() -> void:
 	ghost = Vector2i(2, -1)
 	player = Vector2i(-2, 1)
 	ghost_hp = g["hp"]
-	han_gauge = HAN_MAX
+	han_max = int(g.get("han_max", 8))
+	han_gauge = han_max
 	talismans.clear()
 	ropes.clear()
 	angry = false; shrink = false; rooted = false; resting = false
@@ -437,14 +439,14 @@ func _soothe(id: String) -> bool:
 			message += " 한 토큰 +1"
 	else:
 		if r == "나쁨":
-			han_gauge = mini(han_gauge + 2, HAN_MAX)
+			han_gauge = mini(han_gauge + 2, han_max)
 			_float("실패! 한 +2 화남", hex_to_pixel(ghost) + Vector2(-40, -40), Color(1, 0.4, 0.4))
 			angry = true
 			pattern -= last_step
 			_plan_attack()
 			message = head + "실패... 귀신이 화났어요! 한 +2, 공격이 넓어져요." + extra
 		else:
-			han_gauge = mini(han_gauge + 1, HAN_MAX)
+			han_gauge = mini(han_gauge + 1, han_max)
 			_float("실패... 한 +1", hex_to_pixel(ghost) + Vector2(-34, -40), Color(1, 0.75, 0.5))
 			message = head + "실패... 한 +1." + extra
 	if han_gauge <= 0:
@@ -563,9 +565,13 @@ func _ghost_turn() -> void:
 			player_hp -= 1
 			_float("-1", hex_to_pixel(player) + Vector2(-8, -30), Color(1, 0.3, 0.3))
 			message = "공격을 맞았어요..."
-	elif danger.size() > 0 and dist(player, ghost) == 1:
+	elif dist(player, ghost) == 1 and not blocking and not reflecting:
+		player_hp -= 1
+		_float("-1 닿음", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
+		message = "공격은 피했지만 귀신 몸에 닿았어요... 체력 -1"
+	elif danger.size() > 0 and dist(player, ghost) == 2:
 		han_tokens += 1
-		message = "바로 옆에서 딱 맞게 피했어요! 한 토큰 +1"
+		message = "귀신 가까이에서 딱 맞게 피했어요! 한 토큰 +1"
 	elif resting:
 		message = "귀신이 제물상 앞에서 쉬었어요"
 	else:
@@ -768,7 +774,8 @@ func _on_end_turn() -> void:
 		blocking = false
 		reflecting = false
 		action_tokens = ACTION_PER_TURN
-		han_tokens += HAN_PER_TURN
+		if turn % 2 == 0:
+			han_tokens += HAN_PER_TURN
 		turn += 1
 		# 남은 패는 전부 버리고 새로 뽑기
 		discard.append_array(hand)
@@ -926,8 +933,8 @@ func _draw() -> void:
 	draw_string(f, Vector2(x, 34), "【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 21)
 	draw_string(f, Vector2(x, 62), "체력 %s / %s" % [str(snappedf(ghost_hp, 0.1)), str(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
 	_draw_bar(Vector2(x + 150, 53), 200, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
-	draw_string(f, Vector2(x, 88), "한 게이지 %d / %d" % [han_gauge, HAN_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
-	_draw_bar(Vector2(x + 150, 79), 200, float(han_gauge) / HAN_MAX, Color(0.7, 0.4, 0.9))
+	draw_string(f, Vector2(x, 88), "한 게이지 %d / %d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
+	_draw_bar(Vector2(x + 150, 79), 200, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
 	var nt := []
 	for pn in cur_pattern.split("+"):
 		nt.append(PATTERN_TEXT.get(pn, ""))
@@ -943,7 +950,7 @@ func _draw() -> void:
 	for pt in g["patterns"]:
 		cycle.append(PATTERN_TEXT[pt])
 	draw_string(f, Vector2(x, 156), "공격 순서: " + " → ".join(PackedStringArray(cycle)), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
-	draw_string(f, Vector2(x, 176), "이동: 한 턴에 %d칸, 공격받으면 1 피해" % int(g["speed"]), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
+	draw_string(f, Vector2(x, 176), "이동: 한 턴에 %d칸 · 바로 옆에 있으면 닿아서 1 피해" % int(g["speed"]), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
 	if g["reflect"]:
 		draw_string(f, Vector2(x, 196), "반사: 던지기 카드로 때리면 내 체력 -1", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(1, 0.4, 0.4))
 	var ry := 222.0
@@ -1082,6 +1089,7 @@ func _enter_node(fl: int, i: int) -> void:
 			g = GHOSTS[2].duplicate(true)
 			g["name"] = "깨진 거울 (우두머리)"
 			g["hp"] = 24.0
+			g["han_max"] = 18
 			g["patterns"] = ["double", "chase", "ring", "line"]
 			_show_deck_screen()
 		"shop":
