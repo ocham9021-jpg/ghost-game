@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 귀신 카드"
+const VERSION := "12-21 귀신 실력"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -223,6 +223,7 @@ const PATTERN_TEXT := {"ring": "주변 6칸 공격", "line": "내 쪽으로 한 
 var turn := 1
 var message := ""
 var game_over := false
+var ghost_skill := 1              # 0 서툼, 1 보통, 2 잘함 (안 보임)
 var pat_hist := {}                # 공격 번호 -> 고른 패턴 (무작위, 같은 턴 다시 짜도 그대로)
 var my_stains: Array[Vector2i] = []   # 내가 심은 얼룩
 var follow_bonus := 0.0          # 따라붙기: 다음 공격 피해 +
@@ -319,6 +320,9 @@ func _start_battle() -> void:
 	talismans.clear()
 	my_stains.clear()
 	pat_hist.clear()
+	ghost_skill = randi_range(0, 2)
+	if node_type in ["elite", "boss"]:
+		ghost_skill = mini(ghost_skill + 1, 2)
 	follow_bonus = 0.0
 	counter = false
 	stains.clear()
@@ -777,24 +781,57 @@ func _plan_attack() -> void:
 		danger = keep
 	pattern += last_step
 
-# 공격 패턴 고르기: 무작위, 바로 전 턴과 같은 턴에 이미 고른 건 빼고
+# 공격 패턴 고르기: 귀신 실력(싸움마다 무작위, 화면엔 안 보임)에 따라
+# 서툼 = 아무거나 / 보통 = 반은 아무거나 반은 좋은 것 / 잘함 = 지금 상황에 제일 좋은 것
 func _pick_pat(idx: int, step: int) -> String:
 	if pat_hist.has(idx):
 		return pat_hist[idx]
 	var pats: Array = g["patterns"]
-	# pattern = 이번 턴 첫 번호: 지난 턴 것과 이번 턴에 이미 고른 것은 피함
-	var avoid := []
-	for j in range(pattern - step, idx):
-		if pat_hist.has(j):
-			avoid.append(pat_hist[j])
-	var opts := pats.filter(func(x): return not (x in avoid))
-	if opts.is_empty():
-		opts = pats.filter(func(x): return x != pat_hist.get(idx - 1, ""))
+	var opts := []
+	for p in pats:
+		var same_turn := false
+		for j in range(pattern, idx):
+			if pat_hist.get(j, "") == p:
+				same_turn = true
+		if not same_turn:
+			opts.append(p)
 	if opts.is_empty():
 		opts = pats.duplicate()
+	var smart := ghost_skill == 2 or (ghost_skill == 1 and randf() < 0.5)
 	var pick: String = opts.pick_random()
+	if smart:
+		var best := -1
+		var bests := []
+		for p in opts:
+			var sc := _pat_score(p)
+			if sc > best:
+				best = sc
+				bests = [p]
+			elif sc == best:
+				bests.append(p)
+		pick = bests.pick_random()
 	pat_hist[idx] = pick
 	return pick
+
+# 패턴이 내 자리(3점)와 바로 옆 칸(1점)을 얼마나 덮는지
+func _pat_score(p: String) -> int:
+	var keep_chase := chase_on
+	var keep_center := chase_center
+	var keep_ff := fan_from
+	var keep_fd := fan_dir
+	var sc := 0
+	for h in _pattern_tiles(p):
+		if h == player:
+			sc += 3
+		elif dist(h, player) == 1:
+			sc += 1
+	if p == "chase":
+		sc = 4   # 추적은 내 자리를 늘 덮지만 벗어나면 한 칸만 쫓아와서 그만큼만 침
+	chase_on = keep_chase
+	chase_center = keep_center
+	fan_from = keep_ff
+	fan_dir = keep_fd
+	return sc
 
 # 추적 공격: 내가 움직였으면 한 칸 따라옴
 func _update_chase() -> void:
@@ -1491,7 +1528,7 @@ func _draw() -> void:
 	var cycle := []
 	for pt in g["patterns"]:
 		cycle.append(PAT_NAME.get(pt, pt))
-	ry = _wrap(f, x, ry, W, "공격 패턴 %d개 (무작위, 같은 건 연달아 안 씀): " % cycle.size() + " · ".join(PackedStringArray(cycle)) + " · 한 턴에 %d칸 이동" % int(g["speed"]), 14, Color(0.85, 0.85, 0.85))
+	ry = _wrap(f, x, ry, W, "공격 패턴 %d개: " % cycle.size() + " · ".join(PackedStringArray(cycle)) + " · 한 턴에 %d칸 이동" % int(g["speed"]), 14, Color(0.85, 0.85, 0.85))
 	ry = _wrap(f, x, ry, W, "바로 옆이면 닿아서 체력 -1 (복숭아나무 쓴 턴은 괜찮음)", 14, Color(0.85, 0.85, 0.85))
 	if int(g.get("stain", 0)) > 0:
 		ry = _wrap(f, x, ry, W, "남김: 지나간 자리에 한 얼룩, %d턴 동안 (밟으면 한 토큰 -1)" % int(g["stain"]), 14, Color(0.8, 0.55, 1.0))
