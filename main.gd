@@ -25,6 +25,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
+const VERSION := "12-21 영리한 귀신"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -55,17 +56,17 @@ const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror",
 const GHOSTS := [
 	{"name": "찢어진 우산", "grade": "縛", "han": "슬픔", "hp": 10.0,
 	 "resist": {"던지기": 1.5, "들고 쓰기": 1.0, "놓아두기": 0.5},
-	 "patterns": ["ring", "line"], "speed": 1, "reflect": false,
+	 "patterns": ["ring", "line", "chase"], "speed": 1, "reflect": false,
 	 "react": {"달래기": "좋음", "사연 묻기": "보통", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "실과 바늘",
 	 "hint": "...비가 그치질 않아... 아무도 날 다시 펴 주지 않아..."},
 	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 10.0,
 	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
-	 "patterns": ["ring"], "speed": 2, "reflect": false,
+	 "patterns": ["ring", "chase"], "speed": 2, "reflect": false,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "새 옷",
 	 "hint": "...안 놓을 거야... 넌 계속 나랑 놀아야 해... 이 옷은 너무 더러워..."},
 	{"name": "깨진 거울", "grade": "怨", "han": "억울", "hp": 14.0,
 	 "resist": {"던지기": 0.5, "들고 쓰기": 1.5, "놓아두기": 1.0},
-	 "patterns": ["double", "ring"], "speed": 1, "reflect": true,
+	 "patterns": ["double", "chase", "ring"], "speed": 1, "reflect": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "나쁨", "아이템 주기": "나쁨"}, "item": "천 조각",
 	 "hint": "...내가 깬 게 아니야... 아무도 내 말을 안 들어... 금이 간 얼굴을 가리고 싶어..."},
 ]
@@ -122,6 +123,10 @@ var aim := -1                    # 고른 패 번호
 var danger: Array[Vector2i] = []
 var pattern := 0
 var cur_pattern := ""
+var chase_on := false
+var chase_followed := false
+var chase_center := Vector2i(0, 0)
+var last_step := 1
 var runs: Array = []             # 지난 판 기록
 var run := {}                    # 이번 판 기록
 var battle_turn0 := 0
@@ -132,7 +137,7 @@ var floats: Array = []           # 떠오르는 글자 {text, pos, color, t}
 var log_lines: Array = []        # 최근 일 기록
 var hover_hex := Vector2i(99, 99)
 const CARD_BASE := {"salt": 2.0, "pat": 1.0, "water": 2.0, "arrow": 2.0, "peach": 3.0, "silver": 1.0, "talisman": 2.0}
-const PATTERN_TEXT := {"ring": "주변 6칸 공격", "line": "내 쪽으로 한 줄 3칸 찌르기", "double": "양쪽으로 두 줄 3칸씩"}
+const PATTERN_TEXT := {"ring": "주변 6칸 공격", "line": "내 쪽으로 한 줄 3칸 찌르기", "double": "양쪽으로 두 줄 3칸씩", "chase": "추적: 내 자리 주변 7칸, 벗어나면 한 칸 따라와 그 칸만 공격"}
 var turn := 1
 var message := ""
 var game_over := false
@@ -408,7 +413,7 @@ func _soothe(id: String) -> bool:
 	var extra := ""
 	if id == "soulbell" and g["han"] == "억울":
 		shrink = true
-		pattern -= 1
+		pattern -= last_step
 		_plan_attack()
 		extra = " 공격 범위가 줄었어요."
 	if id == "scissors" and g["han"] == "집착":
@@ -432,7 +437,7 @@ func _soothe(id: String) -> bool:
 			han_gauge = mini(han_gauge + 2, HAN_MAX)
 			_float("실패! 한 +2 화남", hex_to_pixel(ghost) + Vector2(-40, -40), Color(1, 0.4, 0.4))
 			angry = true
-			pattern -= 1
+			pattern -= last_step
 			_plan_attack()
 			message = head + "실패... 귀신이 화났어요! 한 +2, 공격이 넓어져요." + extra
 		else:
@@ -452,20 +457,14 @@ func _toward_player() -> Vector2i:
 			best = d
 	return best
 
-func _plan_attack() -> void:
-	danger.clear()
-	if resting:
-		cur_pattern = "rest"
-		return
-	var pats: Array = g["patterns"]
-	var p: String = pats[pattern % pats.size()]
-	cur_pattern = p
+func _pattern_tiles(p: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
 	match p:
 		"ring":
 			for h in cells:
 				var dd := dist(h, ghost)
 				if dd == 1 or (angry and dd == 2):
-					danger.append(h)
+					out.append(h)
 		"line", "double":
 			var dir := _toward_player()
 			var dirs := [dir]
@@ -475,18 +474,76 @@ func _plan_attack() -> void:
 				for i in range(1, 5 if angry else 4):
 					var h: Vector2i = ghost + dv * i
 					if h in cells:
-						danger.append(h)
+						out.append(h)
+		"chase":
+			chase_on = true
+			chase_center = player
+			out = _chase_area()
+	return out
+
+func _chase_area() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for h in cells:
+		if dist(h, chase_center) <= (2 if angry else 1):
+			out.append(h)
+	return out
+
+func is_double() -> bool:
+	return node_type in ["elite", "boss"]
+
+func _plan_attack() -> void:
+	danger.clear()
+	chase_on = false
+	chase_followed = false
+	if resting:
+		cur_pattern = "rest"
+		last_step = 1
+		return
+	var pats: Array = g["patterns"]
+	var names := []
+	last_step = 2 if is_double() and pats.size() > 1 else 1
+	for k in last_step:
+		var p: String = pats[(pattern + k) % pats.size()]
+		names.append(p)
+		for h in _pattern_tiles(p):
+			if not (h in danger):
+				danger.append(h)
+	cur_pattern = "+".join(PackedStringArray(names))
 	if shrink:
-		# 귀신에게 가까운 칸 3개만 남김
 		danger.sort_custom(func(a, b): return dist(a, player) < dist(b, player))
 		var keep: Array[Vector2i] = []
 		for h in danger:
 			if dist(h, ghost) <= 2 and keep.size() < 3:
 				keep.append(h)
 		danger = keep
-	pattern += 1
+	pattern += last_step
+
+# 추적 공격: 내가 움직였으면 한 칸 따라옴
+func _update_chase() -> void:
+	if not chase_on or player in danger:
+		return
+	var old := _chase_area()
+	var best := chase_center
+	for d in DIRS:
+		var h: Vector2i = chase_center + d
+		if h in cells and dist(h, player) < dist(best, player):
+			best = h
+	chase_center = best
+	var rest_tiles: Array[Vector2i] = []
+	for h in danger:
+		if not (h in old):
+			rest_tiles.append(h)
+	# 따라온 뒤에는 가운데 칸만 (화났으면 가운데+주변) 공격
+	for h in cells:
+		if dist(h, chase_center) <= (1 if angry else 0) and not (h in rest_tiles):
+			rest_tiles.append(h)
+	danger = rest_tiles
+	chase_followed = true
+	if player in danger:
+		message = "추적 공격이 따라왔어요! "
 
 func _ghost_turn() -> void:
+	_update_chase()
 	if player in danger:
 		if reflecting:
 			message = "팔괘 거울로 막고 되돌렸어요!"
@@ -781,6 +838,8 @@ func _draw() -> void:
 		var fill := Color(0.16, 0.18, 0.22)
 		if h in danger:
 			fill = Color(0.55, 0.15, 0.15)
+			if chase_on and dist(h, chase_center) <= ((1 if angry else 0) if chase_followed else (2 if angry else 1)):
+				fill = Color(0.6, 0.3, 0.1)
 		draw_colored_polygon(pts, fill)
 		var edge := pts.duplicate()
 		edge.append(pts[0])
@@ -804,8 +863,14 @@ func _draw() -> void:
 	var gp := hex_to_pixel(ghost)
 	draw_circle(gp, 16, Color(0.85, 0.85, 0.95))
 	draw_string(f, gp + Vector2(-10, -22), g["grade"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.5, 0.5))
-	var short := {"ring": "주변", "line": "한 줄", "double": "두 줄", "rest": "쉼"}
-	draw_string(f, gp + Vector2(-20, 34), short.get(cur_pattern, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.7, 0.7))
+	var short := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "rest": "쉼"}
+	var sl := []
+	for pn in cur_pattern.split("+"):
+		sl.append(short.get(pn, ""))
+	draw_string(f, gp + Vector2(-20, 34), "+".join(PackedStringArray(sl)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.7, 0.7))
+	if chase_on:
+		var cc := hex_to_pixel(chase_center)
+		draw_arc(cc, 12, 0, TAU, 20, Color(1, 0.6, 0.2), 3.0)
 	var p := hex_to_pixel(player)
 	draw_rect(Rect2(p - Vector2(12, 12), Vector2(24, 24)), Color(0.95, 0.85, 0.4))
 	if blocking or reflecting:
@@ -846,7 +911,12 @@ func _draw() -> void:
 	_draw_bar(Vector2(x + 150, 53), 200, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
 	draw_string(f, Vector2(x, 88), "한 게이지 %d / %d" % [han_gauge, HAN_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
 	_draw_bar(Vector2(x + 150, 79), 200, float(han_gauge) / HAN_MAX, Color(0.7, 0.4, 0.9))
-	var next_txt: String = "쉬는 중 (공격 안 함)" if cur_pattern == "rest" else PATTERN_TEXT.get(cur_pattern, "")
+	var nt := []
+	for pn in cur_pattern.split("+"):
+		nt.append(PATTERN_TEXT.get(pn, ""))
+	var next_txt: String = "쉬는 중 (공격 안 함)" if cur_pattern == "rest" else " + ".join(PackedStringArray(nt))
+	if is_double():
+		next_txt = "[두 번 공격] " + next_txt
 	if angry:
 		next_txt += " (화남: 더 넓게)"
 	if shrink:
@@ -995,7 +1065,7 @@ func _enter_node(fl: int, i: int) -> void:
 			g = GHOSTS[2].duplicate(true)
 			g["name"] = "깨진 거울 (우두머리)"
 			g["hp"] = 24.0
-			g["patterns"] = ["double", "ring", "line"]
+			g["patterns"] = ["double", "chase", "ring", "line"]
 			_show_deck_screen()
 		"shop":
 			_open_shop()
@@ -1006,6 +1076,7 @@ func _enter_node(fl: int, i: int) -> void:
 
 func _draw_map(f: Font) -> void:
 	draw_string(f, Vector2(30, 40), "지도 — 다음 갈 곳을 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
+	draw_string(f, Vector2(1120, 82), "버전 " + VERSION, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.6, 0.6))
 	draw_string(f, Vector2(30, 72), "체력 %d   한 토큰 %d   재료 %d   동료 %d   덱 최대 %d장" % [player_hp, han_tokens, materials, companions.size(), deck_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 	draw_string(f, Vector2(30, 98), "운 물건: " + ", ".join(PackedStringArray(luck_objects)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
 	for fl in FLOORS - 1:
