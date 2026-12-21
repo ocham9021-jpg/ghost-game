@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 부채 바람"
+const VERSION := "12-21 반달 부채"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -176,6 +176,7 @@ const FX := {
 	"calm": {"n": 28, "w": 56, "h": 54, "cols": 6, "px": 28, "py": 47, "fps": 20, "loop": false},
 	"crit": {"n": 28, "w": 108, "h": 68, "cols": 5, "px": 42, "py": 53, "fps": 30, "loop": false},
 	"ember": {"n": 48, "w": 88, "h": 50, "cols": 6, "px": 44, "py": 43, "fps": 12, "loop": true},
+	"fanslash": {"n": 24, "w": 68, "h": 52, "cols": 5, "px": 22, "py": 46, "fps": 30, "loop": false},
 	"gust": {"n": 24, "w": 92, "h": 52, "cols": 4, "px": 6, "py": 25, "fps": 20, "loop": true},
 	"firebreath": {"n": 23, "w": 80, "h": 58, "cols": 5, "px": 6, "py": 36, "fps": 15, "loop": true},
 	"freed": {"n": 54, "w": 96, "h": 116, "cols": 9, "px": 48, "py": 102, "fps": 15, "loop": false},
@@ -204,6 +205,8 @@ const PATTERN_TEXT := {"ring": "주변 6칸 공격", "line": "내 쪽으로 한 
 var turn := 1
 var message := ""
 var game_over := false
+var winning := false             # 이긴 뒤 잠깐 화면에 머무는 중
+var win_start := 0.0
 
 func _ready() -> void:
 	CARDS = BASE_CARDS.duplicate(true)
@@ -318,7 +321,20 @@ func _draw_cards(n: int) -> void:
 		hand.append(draw_pile.pop_back())
 
 func _next_ghost(text: String) -> void:
-	# 싸움에서 이김 (쓰러트리거나 한을 풀었음)
+	# 싸움에서 이김 (쓰러트리거나 한을 풀었음) → 효과를 보여 주고 잠깐 뒤에 넘어감
+	if not winning:
+		winning = true
+		game_over = true
+		win_start = fx_clock
+		danger.clear()
+		message = text
+		_build_battle_ui()
+		get_tree().create_timer(1.5).timeout.connect(_next_ghost.bind(text))
+		return
+	if mode != "battle":
+		return
+	winning = false
+	game_over = false
 	_record_battle("한 풀기" if han_gauge <= 0 else "쓰러트림")
 	if node_type == "boss":
 		message = text + "  우두머리를 넘었어요!"
@@ -409,7 +425,7 @@ func hit_ghost(kind: String, base: float) -> void:
 			_lose()
 			return
 	if ghost_hp <= 0:
-		_fx("poof", hex_to_pixel(ghost) + Vector2(0, 14), 2.04, 1.0, 0.0, false, -1.0, true)
+		_fx("poof", hex_to_pixel(ghost) + Vector2(0, 14), 2.04)
 		materials += 1
 		var text: String = g["name"] + "을(를) 쓰러트려 재료를 얻었어요!"
 		var not_owned := []
@@ -560,7 +576,7 @@ func _soothe(id: String) -> bool:
 		next_turn_han += 1
 		message += " (무당 부채: 다음 턴 한 +1)"
 	if han_gauge <= 0:
-		_fx("freed", hex_to_pixel(ghost) + Vector2(0, 16), 1.53, 1.0, 0.0, false, -1.0, true)
+		_fx("freed", hex_to_pixel(ghost) + Vector2(0, 16), 1.53, 2.4)
 		companions.append(g["name"])
 		var free_text: String = g["name"] + "의 한이 풀렸어요! 동료가 됐어요."
 		for aid in ALLY_ORDER:
@@ -681,11 +697,10 @@ func _ghost_turn() -> void:
 		atk_names.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "rest": "쉼"}.get(pn, pn))
 	var atk_line := "%d턴 귀신: %s 공격 [%s]" % [turn, "+".join(PackedStringArray(atk_names)), tiles_text(danger)]
 	if "fan" in cur_pattern.split("+") and danger.size() > 0:
-		# 부채 한 번 확: 뜨거운 바람 (정한 자리·방향 그대로, 짧게 나타났다 사라짐)
+				# 부채 한 번 휘두르기: 반달 모양 불길 (정한 자리·방향 그대로)
 		var fa := hex_to_pixel(fan_from)
 		var fb := hex_to_pixel(fan_from + fan_dir)
-		_fx("gust", fa + (fb - fa) * 0.25, 3.0 if angry else 2.4, 1.4, (fb - fa).angle(), false, 0.75)
-		fx_list[-1]["fade"] = true
+		_fx("fanslash", fa, 3.0 if angry else 2.4, 1.0, (fb - fa).angle() + deg_to_rad(50.0))
 	if player in danger:
 		if reflecting:
 			message = "팔괘 거울로 막고 되돌렸어요!"
@@ -981,7 +996,7 @@ func _build_battle_ui() -> void:
 	_btn("턴 끝", Vector2(1150, 588), Vector2(110, 78), _on_end_turn, game_over)
 	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(20, 676), Vector2(240, 36), _on_pick,
 		game_over or items_left.size() < 2)
-	if game_over:
+	if game_over and not winning:
 		_btn("전투 기록 보기", Vector2(520, 676), Vector2(200, 36), _show_records)
 	var bb := _btn("한 풀기 +20% (한 토큰 1)", Vector2(270, 676), Vector2(240, 36), _on_boost, game_over or (han_tokens < 1 and not boost))
 	bb.toggle_mode = true
@@ -1156,7 +1171,8 @@ func _draw() -> void:
 		draw_rect(Rect2(tc - Vector2(7, 12), Vector2(14, 24)), Color(0.95, 0.9, 0.6))
 		draw_line(tc + Vector2(0, -8), tc + Vector2(0, 8), Color(0.8, 0.1, 0.1), 2.0)
 	var gp := hex_to_pixel(ghost)
-	_draw_ghost_shape(gp, g["grade"], node_type == "boss")
+	if not winning or fx_clock - win_start < 0.3:
+		_draw_ghost_shape(gp, g["grade"], node_type == "boss")
 	draw_string(f, gp + Vector2(-10, -26), g["grade"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.5, 0.5))
 	var short := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "rest": "쉼"}
 	var sl := []
