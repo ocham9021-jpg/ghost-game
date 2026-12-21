@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 카드 안 겹침"
+const VERSION := "12-21 꾹 눌러 설명"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -759,7 +759,7 @@ func _build_battle_ui() -> void:
 			line2 = "%s · 행동1%s · %s" % [c["method"], " 한1" if boost else "", ("%s 운%d%%" % [k, chance_for(id)]) if k != "?" else "반응 ?"]
 		else:
 			line2 = "%s · 행동1 한1" % c["kind"]
-		var b := _btn("%s\n%s\n%s" % [c["name"], line2, c["desc"]], Vector2(20 + i * 250, 588), Vector2(240, 78),
+		var b := _btn("%s\n%s\n(꾹 누르면 설명)" % [c["name"], line2], Vector2(20 + i * 250, 588), Vector2(240, 78),
 			_on_card.bind(i), game_over or not can_afford(id))
 		b.toggle_mode = true
 		b.set_pressed_no_signal(aim == i)
@@ -768,6 +768,7 @@ func _build_battle_ui() -> void:
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.custom_minimum_size = Vector2.ZERO
 		b.size = Vector2(240, 78)
+		b.gui_input.connect(_on_card_input.bind(i))
 		if c["type"] == "soothe":
 			b.add_theme_color_override("font_color", Color(0.8, 0.75, 1.0))
 	_btn("막기\n(행동1 + 한1)", Vector2(1030, 588), Vector2(110, 78), _on_block,
@@ -783,6 +784,10 @@ func _build_battle_ui() -> void:
 	queue_redraw()
 
 func _on_card(i: int) -> void:
+	if suppress_click:
+		suppress_click = false
+		_build_battle_ui()
+		return
 	if game_over:
 		return
 	var id: String = hand[i]
@@ -1031,6 +1036,7 @@ func _draw() -> void:
 		draw_string(f, Vector2(x, ry + 30), "묶임: 한 턴 못 움직임", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.5))
 	draw_string(f, Vector2(20, 545), "귀신: \"" + g["hint"] + "\"", HORIZONTAL_ALIGNMENT_LEFT, 1240, 17, Color(0.8, 0.8, 0.95))
 	draw_string(f, Vector2(20, 572), message, HORIZONTAL_ALIGNMENT_LEFT, 1240, 18)
+	_draw_tip(f)
 
 func _draw_deck_screen(f: Font) -> void:
 	draw_string(f, Vector2(30, 40), "덱 짜기 — 다음 귀신: 【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
@@ -1313,6 +1319,12 @@ func _float(text: String, at: Vector2, col: Color) -> void:
 	floats.append({"text": text, "pos": at, "color": col, "t": 0.0})
 
 func _process(delta: float) -> void:
+	if hold_idx >= 0 and tip_idx < 0:
+		hold_time += delta
+		if hold_time >= HOLD_SEC:
+			tip_idx = hold_idx
+			suppress_click = true
+			queue_redraw()
 	if floats.is_empty():
 		return
 	for fl in floats:
@@ -1509,3 +1521,61 @@ func tiles_text(list: Array) -> String:
 
 func can_move() -> bool:
 	return free_move > 0 or action_tokens >= 1
+
+
+# ================= 꾹 눌러서 설명 보기 =================
+const HOLD_SEC := 0.4
+var hold_idx := -1
+var hold_time := 0.0
+var tip_idx := -1
+var suppress_click := false
+
+func _on_card_input(event: InputEvent, i: int) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			hold_idx = i
+			hold_time = 0.0
+			tip_idx = -1
+		else:
+			hold_idx = -1
+			if tip_idx >= 0:
+				tip_idx = -1
+				queue_redraw()
+
+func card_tip(id: String) -> String:
+	var c: Dictionary = CARDS[id]
+	var lines := []
+	lines.append(c["name"])
+	if c["type"] == "attack":
+		lines.append("공격 카드 · %s · 행동 토큰 1 + 한 토큰 1" % c["kind"])
+	else:
+		lines.append("한 풀기 카드 · %s · 행동 토큰 1%s" % [c["method"], " + 한 토큰 1 (+20% 켜짐)" if boost else ""])
+	lines.append(c["desc"])
+	if c["type"] == "soothe":
+		var k := known_react(c["method"])
+		if k == "?":
+			lines.append("이 귀신의 반응: ? (한 번 써 보면 점사로 알게 돼요)")
+		else:
+			lines.append("이 귀신의 반응: %s (%s) · 운 +%d%% (결과가 한 단계 좋아질 확률)" % [k, OUTCOME_HINT[k], chance_for(id)])
+		lines.append("결과: -2 크게 풀림 / -1 풀림 / 0 없음 / +2 쌓임 / +3 쌓이고 화남")
+	else:
+		var mult: float = g["resist"][c["kind"]]
+		var word := "보통"
+		if mult > 1.0:
+			word = "약점 (1.5배)"
+		elif mult < 1.0:
+			word = "강함 (절반)"
+		lines.append("이 귀신에게: %s" % word)
+		if g["reflect"] and c["kind"] == "던지기":
+			lines.append("주의: 이 귀신은 던지기를 되돌려요 (내 체력 -1)")
+	return "\n".join(PackedStringArray(lines))
+
+func _draw_tip(f: Font) -> void:
+	if tip_idx < 0 or tip_idx >= hand.size():
+		return
+	var text := card_tip(hand[tip_idx])
+	var x := clampf(20 + tip_idx * 250, 20, 1280 - 520)
+	var r := Rect2(x, 400, 500, 180)
+	draw_rect(r, Color(0.08, 0.08, 0.12, 0.95))
+	draw_rect(r, Color(0.7, 0.6, 1.0), false, 2.0)
+	draw_multiline_string(f, Vector2(x + 14, 428), text, HORIZONTAL_ALIGNMENT_LEFT, 472, 16, 8)
