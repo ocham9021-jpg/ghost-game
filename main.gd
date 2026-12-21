@@ -29,13 +29,13 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 움직이는 귀신"
+const VERSION := "12-21 동료 카드"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
 # ---------- 카드 ----------
 # type: attack / soothe, kind: 공격 속성, method: 한 풀기 방법
-const CARDS := {
+const BASE_CARDS := {
 	"salt":     {"name": "소금", "type": "attack", "kind": "던지기", "desc": "2~3칸, 피해 2"},
 	"pat":      {"name": "팥 뿌리기", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 1, 한 턴 못 움직임"},
 	"water":    {"name": "성수", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 2, 귀신 주변 한 얼룩 지움"},
@@ -53,6 +53,14 @@ const CARDS := {
 	"altar":    {"name": "제물상", "type": "soothe", "method": "아이템 주기", "desc": "2칸 안, 아이템 올림, 분노면 한 턴 쉼"},
 	"cup":      {"name": "술잔", "type": "soothe", "method": "아이템 주기", "desc": "3칸 안, 성공하면 한 토큰 +1"},
 }
+const ALLY_CARDS := {
+	"c_doll":     {"name": "대신 맞기", "type": "ally", "from": "버려진 인형", "desc": "이번 턴 공격을 한 번 대신 맞아 줌 (싸움마다 한 번)", "instant": true},
+	"c_umbrella": {"name": "빗물 받기", "type": "ally", "from": "찢어진 우산", "desc": "내 주변 1칸 한 얼룩을 모두 지움 (싸움마다 한 번)", "instant": true},
+	"c_mirror":   {"name": "비춰 보기", "type": "ally", "from": "깨진 거울", "desc": "모르는 한 풀기 반응 하나를 알려 줌 (싸움마다 한 번)", "instant": true},
+	"c_fan":      {"name": "부채질", "type": "ally", "from": "불탄 부채", "desc": "바로 옆 귀신을 1칸 밀어냄, 피해 없음 (싸움마다 한 번)"},
+}
+const ALLY_ORDER := ["c_doll", "c_umbrella", "c_mirror", "c_fan"]
+var CARDS := {}
 const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror", "silver", "talisman", "rope",
 	"incense", "lullaby", "soulbell", "scissors", "altar", "cup"]
 
@@ -158,6 +166,8 @@ var message := ""
 var game_over := false
 
 func _ready() -> void:
+	CARDS = BASE_CARDS.duplicate(true)
+	CARDS.merge(ALLY_CARDS.duplicate(true))
 	for q in range(-RADIUS, RADIUS + 1):
 		for r in range(max(-RADIUS, -q - RADIUS), min(RADIUS, -q + RADIUS) + 1):
 			cells.append(Vector2i(q, r))
@@ -195,8 +205,9 @@ func _show_deck_screen() -> void:
 	mode = "deck"
 	_clear_ui()
 	var y0 := 90.0
-	for i in CARD_ORDER.size():
-		var id: String = CARD_ORDER[i]
+	var deck_list: Array = CARD_ORDER + ALLY_ORDER
+	for i in deck_list.size():
+		var id: String = deck_list[i]
 		var col := 0 if i < 10 else 1
 		var row := i if i < 10 else i - 10
 		var x := 30.0 + col * 640.0
@@ -486,7 +497,12 @@ func _soothe(id: String) -> bool:
 		message += " 한 토큰 +1"
 	if han_gauge <= 0:
 		companions.append(g["name"])
-		_next_ghost(g["name"] + "의 한이 풀렸어요! 동료가 됐어요.")
+		var free_text: String = g["name"] + "의 한이 풀렸어요! 동료가 됐어요."
+		for aid in ALLY_ORDER:
+			if g["name"].begins_with(CARDS[aid]["from"]) and int(owned.get(aid, 0)) == 0:
+				owned[aid] = 1
+				free_text += " 동료 카드 「%s」을(를) 얻었어요! (덱 짜기에서 넣을 수 있어요)" % CARDS[aid]["name"]
+		_next_ghost(free_text)
 	return true
 
 # ================= 귀신 =================
@@ -702,7 +718,7 @@ func card_range(id: String, h: Vector2i) -> bool:
 			return d <= 2
 		"arrow":
 			return on_straight_line(player, h, 4)
-		"peach", "silver", "scissors":
+		"peach", "silver", "scissors", "c_fan":
 			return d == 1
 		"talisman", "rope":
 			return d <= 2 and h != ghost and not (h in talismans) and not ropes.has(h)
@@ -716,7 +732,7 @@ func needs_ghost(id: String) -> bool:
 func can_afford(id: String) -> bool:
 	if action_tokens < 1:
 		return false
-	if CARDS[id]["type"] == "attack":
+	if CARDS[id]["type"] == "attack" or id == "c_doll":
 		return han_tokens >= 1
 	return true
 
@@ -741,6 +757,35 @@ func _play_card(idx: int, h: Vector2i) -> void:
 			_pay_attack()
 			reflecting = true
 			message = "팔괘 거울: 이번 턴 공격을 막고 되돌려요"
+		"c_doll":
+			action_tokens -= 1
+			han_tokens -= 1
+			blocking = true
+			message = "인형이 이번 턴 공격을 대신 맞아 줘요"
+		"c_umbrella":
+			action_tokens -= 1
+			var n := 0
+			for k in stains.keys():
+				if dist(k, player) <= 1:
+					stains.erase(k)
+					n += 1
+			message = "우산이 빗물을 받아 한 얼룩 %d개를 지웠어요" % n
+		"c_mirror":
+			var unknown := []
+			for mm in ["달래기", "사연 묻기", "타이르기", "아이템 주기"]:
+				if known_react(mm) == "?":
+					unknown.append(mm)
+			if unknown.is_empty():
+				message = "이 귀신의 반응은 이미 다 알아요 (카드는 그대로)"
+				used = false
+			else:
+				action_tokens -= 1
+				var pick: String = unknown.pick_random()
+				if not mugarok.has(g["name"]):
+					mugarok[g["name"]] = {}
+				mugarok[g["name"]][pick] = g["react"][pick]
+				_save_mugarok()
+				message = "거울에 비친 마음: %s → %s" % [pick, g["react"][pick]]
 		_:
 			if not card_range(id, h):
 				message = "범위 밖이에요. 색칠된 칸을 클릭하세요"
@@ -748,7 +793,15 @@ func _play_card(idx: int, h: Vector2i) -> void:
 			if needs_ghost(id) and h != ghost:
 				message = "귀신이 있는 칸을 클릭하세요"
 				return
-			if CARDS[id]["type"] == "soothe":
+			if id == "c_fan":
+				action_tokens -= 1
+				var away: Vector2i = ghost + (ghost - player)
+				if away in cells and away != player:
+					ghost = away
+					message = "부채질로 귀신을 1칸 밀어냈어요"
+				else:
+					message = "부채질했지만 귀신이 더 밀려날 곳이 없어요"
+			elif CARDS[id]["type"] == "soothe":
 				used = _soothe(id)
 			else:
 				_pay_attack()
@@ -790,7 +843,8 @@ func _play_card(idx: int, h: Vector2i) -> void:
 		battle_log.append("%d턴 나: %s%s → %s" % [turn, CARDS[id]["name"], where, message])
 	if used and mode == "battle" and idx < hand.size() and hand[idx] == id:
 		hand.remove_at(idx)
-		discard.append(id)
+		if CARDS[id]["type"] != "ally":
+			discard.append(id)
 
 func _pay_attack() -> void:
 	action_tokens -= 1
@@ -807,7 +861,9 @@ func _build_battle_ui() -> void:
 		var id: String = hand[i]
 		var c: Dictionary = CARDS[id]
 		var line2 := ""
-		if c["type"] == "soothe":
+		if c["type"] == "ally":
+			line2 = "동료"
+		elif c["type"] == "soothe":
 			var k := known_react(c["method"])
 			line2 = "%s · 행동1%s · %s" % [c["method"], " 한1" if boost else "", ("%s 운%d%%" % [k, chance_for(id)]) if k != "?" else "반응 ?"]
 		else:
@@ -960,7 +1016,9 @@ func _draw() -> void:
 		return
 	var aim_id: String = hand[aim] if aim >= 0 and aim < hand.size() else ""
 	var aim_col := Color(1.0, 0.6, 0.25)
-	if aim_id != "" and CARDS[aim_id]["type"] == "soothe":
+	if aim_id != "" and CARDS[aim_id]["type"] == "ally":
+		aim_col = Color(0.3, 0.85, 0.65)
+	elif aim_id != "" and CARDS[aim_id]["type"] == "soothe":
 		aim_col = Color(0.75, 0.55, 1.0)
 	for h in cells:
 		var pts := hex_points(h)
@@ -1108,16 +1166,17 @@ func _draw() -> void:
 func _draw_deck_screen(f: Font) -> void:
 	draw_string(f, Vector2(30, 40), "덱 짜기 — 다음 귀신: 【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
 	draw_string(f, Vector2(30, 72), "카드 %d / %d장 (한 종류 최대 %d장, 가진 만큼만)" % [deck_total(), deck_max, COPY_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
-	for i in CARD_ORDER.size():
-		var id: String = CARD_ORDER[i]
+	var deck_list: Array = CARD_ORDER + ALLY_ORDER
+	for i in deck_list.size():
+		var id: String = deck_list[i]
 		var c: Dictionary = CARDS[id]
 		var col := 0 if i < 10 else 1
 		var row := i if i < 10 else i - 10
 		var x := 30.0 + col * 640.0
 		var y := 90.0 + row * 46.0
 		var cnt: int = deck_counts.get(id, 0)
-		var tag: String = c["kind"] if c["type"] == "attack" else c["method"]
-		var color := Color(1, 1, 1) if c["type"] == "attack" else Color(0.8, 0.75, 1.0)
+		var tag: String = c["kind"] if c["type"] == "attack" else (c["method"] if c["type"] == "soothe" else "동료")
+		var color := Color(1, 1, 1) if c["type"] == "attack" else (Color(0.8, 0.75, 1.0) if c["type"] == "soothe" else Color(0.5, 0.95, 0.75))
 		var own: int = owned.get(id, 0)
 		if own == 0:
 			color = Color(0.45, 0.45, 0.45)
@@ -1517,7 +1576,7 @@ func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), strip)
 	draw_rect(r, Color(0.35, 0.37, 0.45), false, 1.5)
 	draw_string(f, r.position + Vector2(14, 44), c["name"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 22)
-	var sub: String = ("공격 · " + c["kind"] + " · 행동1 한1") if attack else ("한 풀기 · " + c["method"] + " · 행동1")
+	var sub: String = ("공격 · " + c["kind"] + " · 행동1 한1") if attack else (("한 풀기 · " + c["method"] + " · 행동1") if c["type"] == "soothe" else "동료 카드")
 	draw_string(f, r.position + Vector2(14, 70), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 14, Color(0.8, 0.8, 0.85))
 	draw_multiline_string(f, r.position + Vector2(14, 100), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 16, 4)
 	draw_string(f, r.position + Vector2(14, r.size.y - 14), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.65, 0.65, 0.7))
@@ -1549,6 +1608,8 @@ func _push_log() -> void:
 
 func predict_text(id: String) -> String:
 	var c: Dictionary = CARDS[id]
+	if c["type"] == "ally":
+		return ""
 	if c["type"] == "soothe":
 		var k := known_react(c["method"])
 		if k == "?":
@@ -1754,6 +1815,11 @@ func card_tip(id: String) -> String:
 	var c: Dictionary = CARDS[id]
 	var lines := []
 	lines.append(c["name"])
+	if c["type"] == "ally":
+		lines.append("동료 카드 (%s) · 행동 토큰 1%s" % [c["from"], " + 한 토큰 1" if id == "c_doll" else ""])
+		lines.append(c["desc"])
+		lines.append("한 번 쓰면 이번 싸움에서는 사라지고, 다음 싸움에 다시 들어와요.")
+		return "\n".join(PackedStringArray(lines))
 	if c["type"] == "attack":
 		lines.append("공격 카드 · %s · 행동 토큰 1 + 한 토큰 1" % c["kind"])
 	else:
@@ -1849,7 +1915,8 @@ func _paint_cards(f: Font) -> void:
 		var c: Dictionary = CARDS[id]
 		var r := Rect2(20 + i * 250, 588, 240, 78)
 		var attack: bool = c["type"] == "attack"
-		var strip := Color(0.95, 0.55, 0.2) if attack else Color(0.6, 0.45, 0.95)
+		var ally: bool = c["type"] == "ally"
+		var strip := Color(0.95, 0.55, 0.2) if attack else (Color(0.3, 0.85, 0.65) if ally else Color(0.6, 0.45, 0.95))
 		draw_rect(r, Color(0.13, 0.14, 0.19))
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 8)), strip)
 		if aim == i:
@@ -1860,6 +1927,8 @@ func _paint_cards(f: Font) -> void:
 		var sub := ""
 		if attack:
 			sub = c["kind"]
+		elif ally:
+			sub = "동료 · 한 번만"
 		else:
 			var k := known_react(c["method"])
 			sub = "%s · %s" % [c["method"], k if k != "?" else "반응 ?"]
@@ -1868,7 +1937,7 @@ func _paint_cards(f: Font) -> void:
 		# 비용 동그라미 (초록 = 행동, 보라 = 한)
 		var cx := r.position.x + r.size.x - 18
 		draw_circle(Vector2(cx, r.position.y + 28), 8, Color(0.4, 0.9, 0.5))
-		if attack or boost:
+		if attack or id == "c_doll" or (boost and c["type"] == "soothe"):
 			draw_circle(Vector2(cx, r.position.y + 50), 8, Color(0.75, 0.5, 1.0))
 		if game_over or not can_afford(id):
 			draw_rect(r, Color(0, 0, 0, 0.55))
