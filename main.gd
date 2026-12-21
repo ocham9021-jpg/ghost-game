@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 꾹 눌러 설명"
+const VERSION := "12-21 한 얼룩 + 화면"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -38,7 +38,7 @@ const RUNS_PATH := "user://runs.json"
 const CARDS := {
 	"salt":     {"name": "소금", "type": "attack", "kind": "던지기", "desc": "2~3칸, 피해 2"},
 	"pat":      {"name": "팥 뿌리기", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 1, 한 턴 못 움직임"},
-	"water":    {"name": "성수", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 2"},
+	"water":    {"name": "성수", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 2, 귀신 주변 한 얼룩 지움"},
 	"arrow":    {"name": "하마야 화살", "type": "attack", "kind": "던지기", "desc": "한 줄 4칸까지, 피해 2"},
 	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 3, 이번 턴 닿아도 안 다침", "grapple": true},
 	"bell":     {"name": "방울", "type": "attack", "kind": "들고 쓰기", "desc": "주변 6칸, 피해 1, 밀어냄", "instant": true},
@@ -60,7 +60,7 @@ const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror",
 const GHOSTS := [
 	{"name": "찢어진 우산", "grade": "縛", "han": "슬픔", "hp": 10.0, "han_max": 9,
 	 "resist": {"던지기": 1.5, "들고 쓰기": 1.0, "놓아두기": 0.5},
-	 "patterns": ["ring", "line", "chase"], "speed": 1, "reflect": false,
+	 "patterns": ["ring", "line", "chase"], "speed": 1, "stain": 2, "reflect": false,
 	 "react": {"달래기": "좋음", "사연 묻기": "보통", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "실과 바늘",
 	 "hint": "...비가 그치질 않아... 아무도 날 다시 펴 주지 않아..."},
 	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 9,
@@ -103,6 +103,7 @@ var ghost := Vector2i(2, -1)
 var ghost_index := 0
 var g: Dictionary = {}
 var talismans: Array[Vector2i] = []
+var stains := {}                 # 한 얼룩: 칸 -> 남은 턴
 var ropes := {}                  # 칸 -> 남은 턴
 var player_hp := 5
 var ghost_hp := 10.0
@@ -216,6 +217,7 @@ func _start_battle() -> void:
 	han_max = int(g.get("han_max", 8))
 	han_gauge = han_max
 	talismans.clear()
+	stains.clear()
 	ropes.clear()
 	angry = false; shrink = false; rooted = false; resting = false
 	reflecting = false; vulnerable = false; blocking = false; boost = false; grappling = false
@@ -607,6 +609,25 @@ func _ghost_turn() -> void:
 	else:
 		message = "피했어요"
 	battle_log.append(atk_line + " → " + message)
+	# 한 얼룩: 시간 줄이고, 얼룩 남기는 귀신이면 공격한 칸에 새로 남김
+	for k in stains.keys():
+		stains[k] = int(stains[k]) - 1
+		if stains[k] <= 0:
+			stains.erase(k)
+	var n_stain := int(g.get("stain", 0))
+	if n_stain > 0 and danger.size() > 0:
+		var pool := danger.duplicate()
+		pool.shuffle()
+		var made := []
+		for h in pool.slice(0, n_stain):
+			stains[h] = 3
+			made.append(tile_name(h))
+		battle_log.append("%d턴 귀신: 한 얼룩을 남김 [%s]" % [turn, " ".join(PackedStringArray(made))])
+	# 얼룩 위에 서 있으면 벌칙
+	if stains.has(player):
+		_stain_penalty()
+		if game_over:
+			return
 	if player_hp <= 0:
 		_lose()
 		return
@@ -709,8 +730,17 @@ func _play_card(idx: int, h: Vector2i) -> void:
 			else:
 				_pay_attack()
 				match id:
-					"salt", "water", "arrow":
+					"salt", "arrow":
 						hit_ghost("던지기", 2.0)
+					"water":
+						var cleaned := 0
+						for k in stains.keys():
+							if dist(k, h) <= 1:
+								stains.erase(k)
+								cleaned += 1
+						hit_ghost("던지기", 2.0)
+						if cleaned > 0 and mode == "battle":
+							message += " 한 얼룩 %d개를 씻어 냈어요" % cleaned
 					"pat":
 						rooted = true
 						hit_ghost("던지기", 1.0)
@@ -769,8 +799,9 @@ func _build_battle_ui() -> void:
 		b.custom_minimum_size = Vector2.ZERO
 		b.size = Vector2(240, 78)
 		b.gui_input.connect(_on_card_input.bind(i))
-		if c["type"] == "soothe":
-			b.add_theme_color_override("font_color", Color(0.8, 0.75, 1.0))
+		b.text = ""
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
 	_btn("막기\n(행동1 + 한1)", Vector2(1030, 588), Vector2(110, 78), _on_block,
 		game_over or blocking or action_tokens < 1 or han_tokens < 1)
 	_btn("턴 끝", Vector2(1150, 588), Vector2(110, 78), _on_end_turn, game_over)
@@ -874,6 +905,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				action_tokens -= 1
 			message = "이동했어요"
+			if stains.has(player):
+				_stain_penalty()
 		_build_battle_ui()
 
 # ================= 그리기 =================
@@ -914,6 +947,11 @@ func _draw() -> void:
 			if chase_on and dist(h, chase_center) <= ((1 if angry else 0) if chase_followed else (2 if angry else 1)):
 				fill = Color(0.6, 0.3, 0.1)
 		draw_colored_polygon(pts, fill)
+		if stains.has(h):
+			var sc := hex_to_pixel(h)
+			draw_circle(sc + Vector2(-6, 4), 11, Color(0.55, 0.25, 0.75, 0.75))
+			draw_circle(sc + Vector2(7, -3), 8, Color(0.55, 0.25, 0.75, 0.75))
+			draw_circle(sc + Vector2(3, 9), 6, Color(0.55, 0.25, 0.75, 0.75))
 		var edge := pts.duplicate()
 		edge.append(pts[0])
 		draw_polyline(edge, Color(0.4, 0.45, 0.55), 2.0)
@@ -934,8 +972,8 @@ func _draw() -> void:
 		draw_rect(Rect2(tc - Vector2(7, 12), Vector2(14, 24)), Color(0.95, 0.9, 0.6))
 		draw_line(tc + Vector2(0, -8), tc + Vector2(0, 8), Color(0.8, 0.1, 0.1), 2.0)
 	var gp := hex_to_pixel(ghost)
-	draw_circle(gp, 16, Color(0.85, 0.85, 0.95))
-	draw_string(f, gp + Vector2(-10, -22), g["grade"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.5, 0.5))
+	_draw_ghost_shape(gp, g["grade"], node_type == "boss")
+	draw_string(f, gp + Vector2(-10, -26), g["grade"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.5, 0.5))
 	var short := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "rest": "쉼"}
 	var sl := []
 	for pn in cur_pattern.split("+"):
@@ -945,7 +983,7 @@ func _draw() -> void:
 		var cc := hex_to_pixel(chase_center)
 		draw_arc(cc, 12, 0, TAU, 20, Color(1, 0.6, 0.2), 3.0)
 	var p := hex_to_pixel(player)
-	draw_rect(Rect2(p - Vector2(12, 12), Vector2(24, 24)), Color(0.95, 0.85, 0.4))
+	_draw_player_shape(p)
 	if blocking or reflecting:
 		draw_arc(p, 21, 0, TAU, 32, Color(0.5, 0.8, 1.0), 3.0)
 	if grappling:
@@ -965,7 +1003,7 @@ func _draw() -> void:
 	var ly := 244.0
 	for i in log_lines.size():
 		var a := 0.45 + 0.55 * float(i + 1) / log_lines.size()
-		draw_multiline_string(f, Vector2(20, ly), "· " + log_lines[i], HORIZONTAL_ALIGNMENT_LEFT, 330, 13, 2, Color(1, 1, 1, a))
+		draw_multiline_string(f, Vector2(20, ly), "· " + log_lines[i], HORIZONTAL_ALIGNMENT_LEFT, 330, 14, 2, Color(1, 1, 1, a))
 		ly += 44
 	# 미리 보기
 	if aim_id != "" and needs_ghost(aim_id) and hover_hex == ghost and card_range(aim_id, ghost):
@@ -980,13 +1018,14 @@ func _draw() -> void:
 		var fc: Color = fl["color"]
 		fc.a = 1.0 - tt / 1.4
 		draw_string(f, fl["pos"] + Vector2(0, -30 * tt), fl["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, fc)
-	# 오른쪽 귀신 정보
-	var x := 880.0
-	draw_string(f, Vector2(x, 34), "【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 21)
-	draw_string(f, Vector2(x, 62), "체력 %s / %s" % [str(snappedf(ghost_hp, 0.1)), str(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
-	_draw_bar(Vector2(x + 150, 53), 200, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
-	draw_string(f, Vector2(x, 88), "한 게이지 %d / %d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
-	_draw_bar(Vector2(x + 150, 79), 200, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
+	# 오른쪽 귀신 정보 (필드와 안 겹치게 945부터, 긴 글은 줄바꿈)
+	var x := 945.0
+	var W := 320.0
+	draw_string(f, Vector2(x, 34), "【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, W, 20)
+	draw_string(f, Vector2(x, 62), "체력 %s / %s" % [str(snappedf(ghost_hp, 0.1)), str(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+	_draw_bar(Vector2(x + 140, 53), 175, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
+	draw_string(f, Vector2(x, 86), "한 게이지 %d / %d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+	_draw_bar(Vector2(x + 140, 77), 175, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
 	var nt := []
 	for pn in cur_pattern.split("+"):
 		nt.append(PATTERN_TEXT.get(pn, ""))
@@ -997,17 +1036,20 @@ func _draw() -> void:
 		next_txt += " (화남: 더 넓게)"
 	if shrink:
 		next_txt += " (범위 줄어듦)"
-	draw_string(f, Vector2(x, 134), "다음 공격: " + next_txt, HORIZONTAL_ALIGNMENT_LEFT, 390, 16, Color(1, 0.6, 0.6))
+	var ry := 116.0
+	ry = _wrap(f, x, ry, W, "다음 공격: " + next_txt, 16, Color(1, 0.6, 0.6))
 	var cycle := []
 	for pt in g["patterns"]:
-		cycle.append(PATTERN_TEXT[pt])
-	draw_string(f, Vector2(x, 156), "공격 순서: " + " → ".join(PackedStringArray(cycle)), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
-	draw_string(f, Vector2(x, 176), "이동: 한 턴에 %d칸 · 바로 옆이면 닿아서 1 피해 (복숭아나무 쓴 턴은 괜찮음)" % int(g["speed"]), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
+		cycle.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적"}.get(pt, pt))
+	ry = _wrap(f, x, ry, W, "공격 순서: " + " → ".join(PackedStringArray(cycle)) + " · 한 턴에 %d칸 이동" % int(g["speed"]), 14, Color(0.85, 0.85, 0.85))
+	ry = _wrap(f, x, ry, W, "바로 옆이면 닿아서 체력 -1 (복숭아나무 쓴 턴은 괜찮음)", 14, Color(0.85, 0.85, 0.85))
+	if int(g.get("stain", 0)) > 0:
+		ry = _wrap(f, x, ry, W, "남김: 공격한 칸에 한 얼룩 %d개 (밟으면 한 토큰 -1)" % int(g["stain"]), 14, Color(0.8, 0.55, 1.0))
 	if g["reflect"]:
-		draw_string(f, Vector2(x, 196), "반사: 던지기 카드로 때리면 내 체력 -1", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(1, 0.4, 0.4))
-	var ry := 222.0
-	draw_string(f, Vector2(x, ry), "약점", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.7, 0.7))
-	ry += 24
+		ry = _wrap(f, x, ry, W, "반사: 던지기로 때리면 내 체력 -1", 14, Color(1, 0.4, 0.4))
+	ry += 14
+	draw_string(f, Vector2(x, ry), "약점", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 0.7, 0.7))
+	ry += 22
 	for k in ["던지기", "들고 쓰기", "놓아두기"]:
 		var m: float = g["resist"][k]
 		var word := "보통"
@@ -1016,10 +1058,10 @@ func _draw() -> void:
 			word = "약함"; col = Color(1, 0.6, 0.6)
 		elif m < 1.0:
 			word = "강함"; col = Color(0.6, 0.7, 1)
-		draw_string(f, Vector2(x, ry), "%s: %s" % [k, word], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
-		ry += 24
+		draw_string(f, Vector2(x, ry), "%s: %s" % [k, word], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+		ry += 22
 	ry += 10
-	draw_string(f, Vector2(x, ry), "점사 (무가록)", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.7, 0.7))
+	draw_string(f, Vector2(x, ry), "점사 (무가록)", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 0.7, 0.7))
 	ry += 22
 	for m in ["달래기", "사연 묻기", "타이르기", "아이템 주기"]:
 		var kr := known_react(m)
@@ -1028,14 +1070,16 @@ func _draw() -> void:
 			kc = Color(0.6, 1, 0.6)
 		elif kr == "나쁨":
 			kc = Color(1, 0.5, 0.5)
-		draw_string(f, Vector2(x, ry), "%s: %s" % [m, kr], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, kc)
-		ry += 24
+		draw_string(f, Vector2(x, ry), "%s: %s" % [m, kr], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, kc)
+		ry += 22
 	if angry:
-		draw_string(f, Vector2(x, ry + 6), "화남! 공격 넓어짐", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.4, 0.4))
+		draw_string(f, Vector2(x, ry + 6), "화남! 공격 넓어짐", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.4, 0.4))
+		ry += 24
 	if rooted:
-		draw_string(f, Vector2(x, ry + 30), "묶임: 한 턴 못 움직임", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.5))
+		draw_string(f, Vector2(x, ry + 6), "묶임: 한 턴 못 움직임", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.9, 0.5))
 	draw_string(f, Vector2(20, 545), "귀신: \"" + g["hint"] + "\"", HORIZONTAL_ALIGNMENT_LEFT, 1240, 17, Color(0.8, 0.8, 0.95))
-	draw_string(f, Vector2(20, 572), message, HORIZONTAL_ALIGNMENT_LEFT, 1240, 18)
+	draw_string(f, Vector2(20, 572), message, HORIZONTAL_ALIGNMENT_LEFT, 1240, 19)
+	_paint_cards(f)
 	_draw_tip(f)
 
 func _draw_deck_screen(f: Font) -> void:
@@ -1579,3 +1623,94 @@ func _draw_tip(f: Font) -> void:
 	draw_rect(r, Color(0.08, 0.08, 0.12, 0.95))
 	draw_rect(r, Color(0.7, 0.6, 1.0), false, 2.0)
 	draw_multiline_string(f, Vector2(x + 14, 428), text, HORIZONTAL_ALIGNMENT_LEFT, 472, 16, 8)
+
+
+func _stain_penalty() -> void:
+	if han_tokens > 0:
+		han_tokens -= 1
+		_float("얼룩! 한 토큰 -1", hex_to_pixel(player) + Vector2(-40, -30), Color(0.8, 0.5, 1.0))
+		battle_log.append("%d턴 나: 한 얼룩을 밟아 한 토큰 -1 (%s)" % [turn, tile_name(player)])
+	else:
+		player_hp -= 1
+		_float("얼룩! 체력 -1", hex_to_pixel(player) + Vector2(-40, -30), Color(1, 0.4, 0.6))
+		battle_log.append("%d턴 나: 한 얼룩을 밟아 체력 -1 (%s)" % [turn, tile_name(player)])
+		if player_hp <= 0:
+			_lose()
+
+
+# ================= 모양 그리기 =================
+const GRADE_COLORS := {"念": Color(0.75, 0.75, 0.78), "縛": Color(0.85, 0.9, 1.0), "怨": Color(1.0, 0.78, 0.78), "惡": Color(0.85, 0.5, 0.5), "神": Color(1.0, 0.9, 0.5)}
+
+func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
+	var col: Color = GRADE_COLORS.get(grade, Color(0.85, 0.85, 0.95))
+	if boss:
+		col = Color(1.0, 0.55, 0.55)
+	var sc := 1.25 if boss else 1.0
+	var pts := PackedVector2Array()
+	# 머리 반원
+	for i in 13:
+		var a := PI + PI * i / 12.0
+		pts.append(c + Vector2(cos(a), sin(a)) * 15 * sc + Vector2(0, -2) * sc)
+	# 물결 꼬리
+	pts.append(c + Vector2(15, 10) * sc)
+	pts.append(c + Vector2(9, 16) * sc)
+	pts.append(c + Vector2(4, 10) * sc)
+	pts.append(c + Vector2(-1, 17) * sc)
+	pts.append(c + Vector2(-6, 10) * sc)
+	pts.append(c + Vector2(-11, 16) * sc)
+	pts.append(c + Vector2(-15, 10) * sc)
+	draw_colored_polygon(pts, col)
+	# 눈
+	draw_circle(c + Vector2(-5, -4) * sc, 2.5 * sc, Color(0.1, 0.1, 0.15))
+	draw_circle(c + Vector2(5, -4) * sc, 2.5 * sc, Color(0.1, 0.1, 0.15))
+
+func _draw_player_shape(c: Vector2) -> void:
+	# 몸 (도포)
+	var body := PackedVector2Array([c + Vector2(-9, 14), c + Vector2(9, 14), c + Vector2(6, -2), c + Vector2(-6, -2)])
+	draw_colored_polygon(body, Color(0.95, 0.85, 0.4))
+	# 얼굴
+	draw_circle(c + Vector2(0, -5), 6, Color(1.0, 0.88, 0.75))
+	# 삿갓
+	var hat := PackedVector2Array([c + Vector2(-16, -7), c + Vector2(16, -7), c + Vector2(0, -19)])
+	draw_colored_polygon(hat, Color(0.55, 0.38, 0.2))
+	draw_line(c + Vector2(-16, -7), c + Vector2(16, -7), Color(0.35, 0.22, 0.1), 2.0)
+
+
+# ================= 카드 그리기 =================
+func _paint_cards(f: Font) -> void:
+	if mode != "battle":
+		return
+	for i in hand.size():
+		var id: String = hand[i]
+		var c: Dictionary = CARDS[id]
+		var r := Rect2(20 + i * 250, 588, 240, 78)
+		var attack: bool = c["type"] == "attack"
+		var strip := Color(0.95, 0.55, 0.2) if attack else Color(0.6, 0.45, 0.95)
+		draw_rect(r, Color(0.13, 0.14, 0.19))
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 8)), strip)
+		if aim == i:
+			draw_rect(r, Color(1, 0.92, 0.4), false, 3.0)
+		else:
+			draw_rect(r, Color(0.35, 0.37, 0.45), false, 1.5)
+		draw_string(f, r.position + Vector2(12, 36), c["name"], HORIZONTAL_ALIGNMENT_LEFT, 170, 20)
+		var sub := ""
+		if attack:
+			sub = c["kind"]
+		else:
+			var k := known_react(c["method"])
+			sub = "%s · %s" % [c["method"], k if k != "?" else "반응 ?"]
+		draw_string(f, r.position + Vector2(12, 58), sub, HORIZONTAL_ALIGNMENT_LEFT, 170, 14, Color(0.8, 0.8, 0.85))
+		draw_string(f, r.position + Vector2(12, 73), "꾹 누르면 설명", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.55, 0.55, 0.6))
+		# 비용 동그라미 (초록 = 행동, 보라 = 한)
+		var cx := r.position.x + r.size.x - 18
+		draw_circle(Vector2(cx, r.position.y + 28), 8, Color(0.4, 0.9, 0.5))
+		if attack or boost:
+			draw_circle(Vector2(cx, r.position.y + 50), 8, Color(0.75, 0.5, 1.0))
+		if game_over or not can_afford(id):
+			draw_rect(r, Color(0, 0, 0, 0.55))
+
+
+func _wrap(f: Font, x: float, y: float, w: float, text: String, size: int, col: Color) -> float:
+	var h := f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, w, size).y
+	draw_multiline_string(f, Vector2(x, y + size), text, HORIZONTAL_ALIGNMENT_LEFT, w, size, -1, col)
+	return y + h + 4
