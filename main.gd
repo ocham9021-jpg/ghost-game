@@ -15,7 +15,7 @@ const COPY_MAX := 3
 const HAND_MAX := 4
 const DRAW_PER_TURN := 4
 const HAN_PER_TURN := 1          # 2턴마다 1개
-const ITEMS := ["실과 바늘", "새 옷", "천 조각"]
+const ITEMS := ["실과 바늘", "새 옷", "천 조각", "한지"]
 const REACT := {"좋음": {"chance": 70, "amount": 3}, "보통": {"chance": 50, "amount": 1}, "나쁨": {"chance": 25, "amount": 1}}
 const OUTCOMES := [-2, -1, 0, 2, 3]
 const OUTCOME_DIST := {"좋음": [40, 30, 20, 10, 0], "보통": [15, 35, 30, 15, 5], "나쁨": [5, 15, 30, 30, 20]}
@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 한 얼룩 + 화면"
+const VERSION := "12-21 불탄 부채"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -73,6 +73,11 @@ const GHOSTS := [
 	 "patterns": ["double", "chase", "ring"], "speed": 1, "reflect": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "나쁨", "아이템 주기": "나쁨"}, "item": "천 조각",
 	 "hint": "...내가 깬 게 아니야... 아무도 내 말을 안 들어... 금이 간 얼굴을 가리고 싶어..."},
+	{"name": "불탄 부채", "grade": "縛", "han": "분노", "hp": 10.0, "han_max": 9,
+	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
+	 "patterns": ["fan", "ring"], "speed": 1, "reflect": false, "stain": 2,
+	 "react": {"달래기": "나쁨", "사연 묻기": "나쁨", "타이르기": "보통", "아이템 주기": "좋음"}, "item": "한지",
+	 "hint": "...다 타 버려라... 시원한 바람 같은 건 이제 없어... 찢긴 종이라도 다시 붙일 수 있다면..."},
 ]
 
 var cells: Array[Vector2i] = []
@@ -147,7 +152,7 @@ var floats: Array = []           # 떠오르는 글자 {text, pos, color, t}
 var log_lines: Array = []        # 최근 일 기록
 var hover_hex := Vector2i(99, 99)
 const CARD_BASE := {"salt": 2.0, "pat": 1.0, "water": 2.0, "arrow": 2.0, "peach": 3.0, "silver": 1.0, "talisman": 2.0}
-const PATTERN_TEXT := {"ring": "주변 6칸 공격", "line": "내 쪽으로 한 줄 3칸 찌르기", "double": "양쪽으로 두 줄 3칸씩", "chase": "추적: 내 자리 주변 7칸, 벗어나면 한 칸 따라와 그 칸만 공격"}
+const PATTERN_TEXT := {"ring": "주변 6칸 공격", "line": "내 쪽으로 한 줄 3칸 찌르기", "double": "양쪽으로 두 줄 3칸씩", "chase": "추적: 내 자리 주변 7칸, 벗어나면 한 칸 따라와 그 칸만 공격", "fan": "부채꼴: 내 쪽으로 불길 6칸"}
 var turn := 1
 var message := ""
 var game_over := false
@@ -510,6 +515,15 @@ func _pattern_tiles(p: String) -> Array[Vector2i]:
 					var h: Vector2i = ghost + dv * i
 					if h in cells:
 						out.append(h)
+		"fan":
+			var dir := _toward_player()
+			var di := DIRS.find(dir)
+			var cone := [dir, DIRS[(di + 1) % 6], DIRS[(di + 5) % 6]]
+			for dv in cone:
+				for k in range(1, 3 if not angry else 4):
+					var h: Vector2i = ghost + dv * k
+					if h in cells and not (h in out):
+						out.append(h)
 		"chase":
 			chase_on = true
 			chase_center = player
@@ -581,7 +595,7 @@ func _ghost_turn() -> void:
 	_update_chase()
 	var atk_names := []
 	for pn in cur_pattern.split("+"):
-		atk_names.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "rest": "쉼"}.get(pn, pn))
+		atk_names.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "rest": "쉼"}.get(pn, pn))
 	var atk_line := "%d턴 귀신: %s 공격 [%s]" % [turn, "+".join(PackedStringArray(atk_names)), tiles_text(danger)]
 	if player in danger:
 		if reflecting:
@@ -974,7 +988,7 @@ func _draw() -> void:
 	var gp := hex_to_pixel(ghost)
 	_draw_ghost_shape(gp, g["grade"], node_type == "boss")
 	draw_string(f, gp + Vector2(-10, -26), g["grade"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.5, 0.5))
-	var short := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "rest": "쉼"}
+	var short := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "rest": "쉼"}
 	var sl := []
 	for pn in cur_pattern.split("+"):
 		sl.append(short.get(pn, ""))
@@ -1040,7 +1054,7 @@ func _draw() -> void:
 	ry = _wrap(f, x, ry, W, "다음 공격: " + next_txt, 16, Color(1, 0.6, 0.6))
 	var cycle := []
 	for pt in g["patterns"]:
-		cycle.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적"}.get(pt, pt))
+		cycle.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴"}.get(pt, pt))
 	ry = _wrap(f, x, ry, W, "공격 순서: " + " → ".join(PackedStringArray(cycle)) + " · 한 턴에 %d칸 이동" % int(g["speed"]), 14, Color(0.85, 0.85, 0.85))
 	ry = _wrap(f, x, ry, W, "바로 옆이면 닿아서 체력 -1 (복숭아나무 쓴 턴은 괜찮음)", 14, Color(0.85, 0.85, 0.85))
 	if int(g.get("stain", 0)) > 0:
@@ -1177,7 +1191,7 @@ func _enter_node(fl: int, i: int) -> void:
 	node_type = map_nodes[fl][i]["type"]
 	match node_type:
 		"ghost":
-			g = GHOSTS[randi() % 2]
+			g = [GHOSTS[0], GHOSTS[1], GHOSTS[3]].pick_random()
 			_show_deck_screen()
 		"elite":
 			g = GHOSTS[2]
