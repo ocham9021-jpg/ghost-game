@@ -25,7 +25,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 턴별 기록"
+const VERSION := "12-21 칸 이름 숨김"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -868,7 +868,6 @@ func _draw() -> void:
 			draw_polyline(inner, aim_col, 4.0)
 		elif aim_id == "" and dist(h, player) == 1 and action_tokens >= 1 and h != ghost and not game_over:
 			draw_polyline(inner, Color(0.3, 0.95, 0.5), 4.0)
-		draw_string(f, hex_to_pixel(h) + Vector2(-9, 26), tile_name(h), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.3))
 		if ropes.has(h):
 			draw_polyline(inner, Color(0.95, 0.95, 0.8), 2.0)
 			draw_string(f, hex_to_pixel(h) + Vector2(-6, 6), str(ropes[h]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
