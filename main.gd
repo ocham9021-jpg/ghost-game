@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 반달 부채"
+const VERSION := "12-21 거울 깨짐"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -176,6 +176,7 @@ const FX := {
 	"calm": {"n": 28, "w": 56, "h": 54, "cols": 6, "px": 28, "py": 47, "fps": 20, "loop": false},
 	"crit": {"n": 28, "w": 108, "h": 68, "cols": 5, "px": 42, "py": 53, "fps": 30, "loop": false},
 	"ember": {"n": 48, "w": 88, "h": 50, "cols": 6, "px": 44, "py": 43, "fps": 12, "loop": true},
+	"shatter": {"n": 57, "w": 112, "h": 56, "cols": 6, "px": 34, "py": 45, "fps": 20, "loop": false},
 	"fanslash": {"n": 24, "w": 68, "h": 52, "cols": 5, "px": 22, "py": 46, "fps": 30, "loop": false},
 	"gust": {"n": 24, "w": 92, "h": 52, "cols": 4, "px": 6, "py": 25, "fps": 20, "loop": true},
 	"firebreath": {"n": 23, "w": 80, "h": 58, "cols": 5, "px": 6, "py": 36, "fps": 15, "loop": true},
@@ -713,7 +714,11 @@ func _ghost_turn() -> void:
 			player_hp -= 1
 			_float("-1", hex_to_pixel(player) + Vector2(-8, -30), Color(1, 0.3, 0.3))
 			_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
-			if node_type == "elite":
+			if "거울" in str(g["name"]):
+				# 거울 귀신: 유리가 와장창 깨지는 느낌 (얼음 상자가 보이는 앞부분은 건너뜀)
+				_fx("shatter", hex_to_pixel(player) + Vector2(0, 14), 1.6, 1.3, 0.0, hex_to_pixel(ghost).x > hex_to_pixel(player).x)
+				fx_list[-1]["t"] = 0.62
+			elif node_type == "elite":
 				_fx("hands", hex_to_pixel(player) + Vector2(0, 16), 1.36)
 			elif node_type == "boss":
 				_fx("tendrils", hex_to_pixel(player) + Vector2(0, 16), 1.36)
