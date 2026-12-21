@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 슬더스 토큰"
+const VERSION := "12-21 효과"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -169,6 +169,31 @@ var battle_hp0 := 5
 var prev_mode := ""
 var rec_page := 0
 var floats: Array = []           # 떠오르는 글자 {text, pos, color, t}
+# 화면 효과 (pixelfx 그림, res://fx/)
+const FX := {
+	"bell": {"n": 23, "w": 74, "h": 52, "cols": 5, "px": 20, "py": 44, "fps": 20, "loop": false},
+	"burst": {"n": 37, "w": 104, "h": 75, "cols": 6, "px": 52, "py": 62, "fps": 20, "loop": false},
+	"calm": {"n": 28, "w": 56, "h": 54, "cols": 6, "px": 28, "py": 47, "fps": 20, "loop": false},
+	"crit": {"n": 28, "w": 108, "h": 68, "cols": 5, "px": 42, "py": 53, "fps": 30, "loop": false},
+	"ember": {"n": 48, "w": 88, "h": 50, "cols": 6, "px": 44, "py": 43, "fps": 12, "loop": true},
+	"firebreath": {"n": 23, "w": 80, "h": 58, "cols": 5, "px": 6, "py": 36, "fps": 15, "loop": true},
+	"freed": {"n": 54, "w": 96, "h": 116, "cols": 9, "px": 48, "py": 102, "fps": 15, "loop": false},
+	"hands": {"n": 48, "w": 100, "h": 58, "cols": 6, "px": 50, "py": 50, "fps": 15, "loop": false},
+	"hurt": {"n": 16, "w": 68, "h": 40, "cols": 4, "px": 22, "py": 32, "fps": 30, "loop": false},
+	"poof": {"n": 33, "w": 56, "h": 46, "cols": 6, "px": 28, "py": 40, "fps": 20, "loop": false},
+	"rage": {"n": 18, "w": 40, "h": 40, "cols": 5, "px": 20, "py": 35, "fps": 15, "loop": true},
+	"rain": {"n": 29, "w": 88, "h": 40, "cols": 4, "px": 44, "py": 25, "fps": 12, "loop": true},
+	"shield": {"n": 36, "w": 44, "h": 42, "cols": 6, "px": 22, "py": 34, "fps": 15, "loop": true},
+	"sigil": {"n": 64, "w": 84, "h": 64, "cols": 7, "px": 42, "py": 56, "fps": 15, "loop": false},
+	"slash": {"n": 24, "w": 68, "h": 52, "cols": 5, "px": 22, "py": 46, "fps": 30, "loop": false},
+	"snare": {"n": 55, "w": 64, "h": 48, "cols": 7, "px": 32, "py": 39, "fps": 20, "loop": false},
+	"spark": {"n": 16, "w": 68, "h": 40, "cols": 4, "px": 22, "py": 32, "fps": 30, "loop": false},
+	"splash": {"n": 51, "w": 88, "h": 50, "cols": 6, "px": 44, "py": 39, "fps": 20, "loop": false},
+	"tendrils": {"n": 49, "w": 104, "h": 65, "cols": 6, "px": 52, "py": 53, "fps": 15, "loop": false},
+}
+var fx_tex := {}
+var fx_list: Array = []          # {id, pos, t, sc, speed, rot, flip, life, any}
+var fx_clock := 0.0
 var log_lines: Array = []        # 최근 일 기록
 var hover_hex := Vector2i(99, 99)
 const CARD_BASE := {"salt": 2.0, "pat": 1.0, "water": 2.0, "arrow": 2.0, "peach": 3.0, "silver": 1.0, "talisman": 2.0}
@@ -246,6 +271,7 @@ func _start_battle() -> void:
 	han_gauge = han_max
 	talismans.clear()
 	stains.clear()
+	fx_list.clear()
 	ropes.clear()
 	angry = false; shrink = false; rooted = false; resting = false
 	reflecting = false; vulnerable = false; blocking = false; boost = false; grappling = false
@@ -366,15 +392,21 @@ func hit_ghost(kind: String, base: float) -> void:
 		word = "강함..."
 		fcol = Color(0.5, 0.65, 1)
 	_float("-%s %s" % [str(snappedf(dmg, 0.1)), word], hex_to_pixel(ghost) + Vector2(-30, -40), fcol)
+	if mult > 1.0:
+		_fx("crit", hex_to_pixel(ghost) + Vector2(-6, 10), 1.19)
+	else:
+		_fx("spark", hex_to_pixel(ghost) + Vector2(-12, 6), 1.36)
 	message = "%s 공격! %s (피해 %s)" % [kind, word, str(snappedf(dmg, 0.1))]
 	if g["reflect"] and kind == "던지기":
 		player_hp -= 1
 		_float("-1 반사!", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
+		_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
 		message += "  거울이 던진 걸 되돌렸어요! 내 체력 -1"
 		if player_hp <= 0:
 			_lose()
 			return
 	if ghost_hp <= 0:
+		_fx("poof", hex_to_pixel(ghost) + Vector2(0, 14), 2.04, 1.0, 0.0, false, -1.0, true)
 		materials += 1
 		var text: String = g["name"] + "을(를) 쓰러트려 재료를 얻었어요!"
 		var not_owned := []
@@ -495,6 +527,10 @@ func _soothe(id: String) -> bool:
 	var v := roll_outcome(r, c)
 	han_gauge = mini(han_gauge + v, han_max)
 	var gp := hex_to_pixel(ghost) + Vector2(-34, -40)
+	if v < 0:
+		_fx("calm", hex_to_pixel(ghost) + Vector2(0, 10), 1.87)
+	elif v == 3:
+		_fx("rage", hex_to_pixel(ghost) + Vector2(0, 12), 1.7, 1.0, 0.0, false, 1.6)
 	match v:
 		-2:
 			_float("크게 풀림! 한 -2", gp, Color(0.5, 1, 0.5))
@@ -521,6 +557,7 @@ func _soothe(id: String) -> bool:
 		next_turn_han += 1
 		message += " (무당 부채: 다음 턴 한 +1)"
 	if han_gauge <= 0:
+		_fx("freed", hex_to_pixel(ghost) + Vector2(0, 16), 1.53, 1.0, 0.0, false, -1.0, true)
 		companions.append(g["name"])
 		var free_text: String = g["name"] + "의 한이 풀렸어요! 동료가 됐어요."
 		for aid in ALLY_ORDER:
@@ -638,6 +675,8 @@ func _ghost_turn() -> void:
 	for pn in cur_pattern.split("+"):
 		atk_names.append({"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "rest": "쉼"}.get(pn, pn))
 	var atk_line := "%d턴 귀신: %s 공격 [%s]" % [turn, "+".join(PackedStringArray(atk_names)), tiles_text(danger)]
+	if "fan" in cur_pattern.split("+") and danger.size() > 0:
+		_fx_toward("firebreath", hex_to_pixel(ghost), hex_to_pixel(player), 2.0)
 	if player in danger:
 		if reflecting:
 			message = "팔괘 거울로 막고 되돌렸어요!"
@@ -649,12 +688,18 @@ func _ghost_turn() -> void:
 		else:
 			player_hp -= 1
 			_float("-1", hex_to_pixel(player) + Vector2(-8, -30), Color(1, 0.3, 0.3))
+			_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
+			if node_type == "elite":
+				_fx("hands", hex_to_pixel(player) + Vector2(0, 16), 1.36)
+			elif node_type == "boss":
+				_fx("tendrils", hex_to_pixel(player) + Vector2(0, 16), 1.36)
 			message = "공격을 맞았어요..."
 	elif dist(player, ghost) == 1 and grappling:
 		message = "몸싸움 중이라 귀신에게 닿아도 버텼어요"
 	elif dist(player, ghost) == 1 and not blocking and not reflecting:
 		player_hp -= 1
 		_float("-1 닿음", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
+		_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
 		message = "공격은 피했지만 귀신 몸에 닿았어요... 체력 -1"
 	elif was_in_danger and danger.size() > 0 and not chase_on:
 		next_turn_han += 1
@@ -719,6 +764,7 @@ func _ghost_turn() -> void:
 				battle_log.append("%d턴 귀신: 지나간 자리에 한 얼룩 (%s, %d턴)" % [turn, tile_name(left), int(g["stain"])])
 			if ghost in talismans:
 				talismans.erase(ghost)
+				_fx("burst", hex_to_pixel(ghost) + Vector2(0, 14), 1.36)
 				var before := ghost_index
 				var keep_msg := message
 				hit_ghost("놓아두기", 2.0)
@@ -772,6 +818,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 	match id:
 		"bell":
 			_pay_attack()
+			_fx_toward("bell", hex_to_pixel(player), hex_to_pixel(ghost), 1.7)
 			if dist(player, ghost) == 1:
 				var away: Vector2i = ghost + (ghost - player)
 				hit_ghost("들고 쓰기", 1.0)
@@ -841,6 +888,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 				_pay_attack()
 				match id:
 					"salt", "arrow":
+						_fx("splash", hex_to_pixel(ghost) + Vector2(0, 14), 1.36)
 						hit_ghost("던지기", 2.0)
 					"water":
 						var cleaned := 0
@@ -848,16 +896,20 @@ func _play_card(idx: int, h: Vector2i) -> void:
 							if dist(k, h) <= 1:
 								stains.erase(k)
 								cleaned += 1
+						_fx("splash", hex_to_pixel(ghost) + Vector2(0, 14), 1.36)
 						hit_ghost("던지기", 2.0)
 						if cleaned > 0 and mode == "battle":
 							message += " 한 얼룩 %d개를 씻어 냈어요" % cleaned
 					"pat":
 						rooted = true
+						_fx("snare", hex_to_pixel(ghost) + Vector2(0, 14), 1.53)
 						hit_ghost("던지기", 1.0)
 						message += " 한 턴 못 움직여요"
 					"peach":
+						_fx_toward("slash", hex_to_pixel(player), hex_to_pixel(ghost), 1.7)
 						hit_ghost("들고 쓰기", 3.0)
 					"silver":
+						_fx_toward("slash", hex_to_pixel(player), hex_to_pixel(ghost), 1.7)
 						hit_ghost("들고 쓰기", 1.0)
 						vulnerable = true
 						message += " 다음 피해 1.5배!"
@@ -865,6 +917,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 						if talismans.size() >= TALISMAN_MAX:
 							talismans.pop_front()
 						talismans.append(h)
+						_fx("sigil", hex_to_pixel(h) + Vector2(0, 12), 1.02, 2.0)
 						message = "부적을 놓았어요. 귀신이 밟으면 발동해요"
 					"rope":
 						ropes[h] = 3
@@ -1031,6 +1084,7 @@ func _draw() -> void:
 		return
 	if mode == "map":
 		_draw_map(f)
+		_draw_fx_list(false)
 		return
 	if mode == "records":
 		_draw_records(f)
@@ -1063,7 +1117,7 @@ func _draw() -> void:
 			if chase_on and dist(h, chase_center) <= ((1 if angry else 0) if chase_followed else (2 if angry else 1)):
 				fill = Color(0.6, 0.3, 0.1)
 		draw_colored_polygon(pts, fill)
-		if stains.has(h):
+		if stains.has(h) and _stain_fx() == "":
 			var sc := hex_to_pixel(h)
 			draw_circle(sc + Vector2(-6, 4), 11, Color(0.55, 0.25, 0.75, 0.75))
 			draw_circle(sc + Vector2(7, -3), 8, Color(0.55, 0.25, 0.75, 0.75))
@@ -1081,6 +1135,11 @@ func _draw() -> void:
 		if ropes.has(h):
 			draw_polyline(inner, Color(0.95, 0.95, 0.8), 2.0)
 			draw_string(f, hex_to_pixel(h) + Vector2(-6, 6), str(ropes[h]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+	var sfx := _stain_fx()
+	if sfx != "":
+		for k in stains.keys():
+			var kv: Vector2i = k
+			_draw_fx_at(sfx, hex_to_pixel(kv) + Vector2(0, 8), fx_clock + kv.x * 0.37 + kv.y * 0.71, 0.95)
 	if aim_id != "" and needs_ghost(aim_id) and card_range(aim_id, ghost):
 		draw_arc(hex_to_pixel(ghost), 24, 0, TAU, 32, Color(1, 1, 1), 3.0)
 	for t in talismans:
@@ -1102,8 +1161,10 @@ func _draw() -> void:
 	_draw_player_shape(p)
 	if blocking or reflecting:
 		draw_arc(p, 21, 0, TAU, 32, Color(0.5, 0.8, 1.0), 3.0)
+		_draw_fx_at("shield", p + Vector2(0, 22), fx_clock, 1.3)
 	if grappling:
 		draw_arc(p, 25, 0, TAU, 32, Color(1.0, 0.6, 0.25), 2.0)
+	_draw_fx_list(true)
 	# 왼쪽 정보
 	draw_string(f, Vector2(20, 30), "턴 %d   (지도 %d / %d층)" % [turn, cur_floor + 1, FLOORS], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 	draw_string(f, Vector2(20, 58), "내 체력 %d / 5" % player_hp, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
@@ -1656,7 +1717,69 @@ func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 func _float(text: String, at: Vector2, col: Color) -> void:
 	floats.append({"text": text, "pos": at, "color": col, "t": 0.0})
 
+func _fx(id: String, at: Vector2, sc := 1.0, speed := 1.0, rot := 0.0, flip := false, life := -1.0, any := false) -> void:
+	fx_list.append({"id": id, "pos": at, "t": 0.0, "sc": sc, "speed": speed, "rot": rot, "flip": flip, "life": life, "any": any})
+
+func _fx_toward(id: String, from: Vector2, to: Vector2, sc := 1.0) -> void:
+	# 오른쪽으로 나가는 효과를 목표 쪽으로 돌려서
+	var a := (to - from).angle()
+	if absf(a) > PI / 2.0:
+		_fx(id, from, sc, 1.0, a - PI if a > 0 else a + PI, true)
+	else:
+		_fx(id, from, sc, 1.0, a, false)
+
+func _fx_texture(id: String) -> Texture2D:
+	if not fx_tex.has(id):
+		fx_tex[id] = load("res://fx/%s.png" % id)
+	return fx_tex[id]
+
+func _fx_done(e: Dictionary) -> bool:
+	var m: Dictionary = FX[e["id"]]
+	if float(e["life"]) > 0.0:
+		return float(e["t"]) >= float(e["life"])
+	if bool(m["loop"]):
+		return float(e["t"]) >= float(m["n"]) / float(m["fps"])
+	return float(e["t"]) * float(m["fps"]) >= float(m["n"])
+
+func _draw_fx_at(id: String, at: Vector2, time: float, sc: float, rot := 0.0, flip := false) -> void:
+	var m: Dictionary = FX[id]
+	var n := int(m["n"])
+	var fr := int(time * float(m["fps"]))
+	if bool(m["loop"]):
+		fr = fr % n
+	elif fr >= n:
+		return
+	var w := float(m["w"])
+	var h := float(m["h"])
+	var cols := int(m["cols"])
+	var src := Rect2(float(fr % cols) * w, float(floori(float(fr) / float(cols))) * h, w, h)
+	var piv := Vector2(float(m["px"]), float(m["py"]))
+	draw_set_transform(at, rot, Vector2(-sc if flip else sc, sc))
+	draw_texture_rect_region(_fx_texture(id), Rect2(-piv, Vector2(w, h)), src)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_fx_list(battle: bool) -> void:
+	for e in fx_list:
+		if battle or bool(e["any"]):
+			_draw_fx_at(e["id"], e["pos"], float(e["t"]), float(e["sc"]), float(e["rot"]), bool(e["flip"]))
+
+func _stain_fx() -> String:
+	var nm: String = g.get("name", "")
+	if "우산" in nm:
+		return "rain"
+	if "부채" in nm:
+		return "ember"
+	return ""
+
 func _process(delta: float) -> void:
+	fx_clock += delta
+	if not fx_list.is_empty():
+		for e in fx_list:
+			e["t"] = float(e["t"]) + delta * float(e["speed"])
+		fx_list = fx_list.filter(func(e): return not _fx_done(e))
+		queue_redraw()
+	elif mode == "battle" and (blocking or reflecting or (not stains.is_empty() and _stain_fx() != "")):
+		queue_redraw()
 	if hold_idx >= 0 and tip_idx < 0:
 		hold_time += delta
 		if hold_time >= HOLD_SEC:
@@ -1937,6 +2060,7 @@ func _stain_penalty() -> void:
 	else:
 		player_hp -= 1
 		_float("얼룩! 체력 -1", hex_to_pixel(player) + Vector2(-40, -30), Color(1, 0.4, 0.6))
+		_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
 		battle_log.append("%d턴 나: 한 얼룩을 밟아 체력 -1 (%s)" % [turn, tile_name(player)])
 		if player_hp <= 0:
 			_lose()
