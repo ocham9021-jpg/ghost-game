@@ -26,6 +26,7 @@ const LUCK_OBJECTS := {
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
 const SAVE_PATH := "user://mugarok.json"
+const RUNS_PATH := "user://runs.json"
 
 # ---------- 카드 ----------
 # type: attack / soothe, kind: 공격 속성, method: 한 풀기 방법
@@ -121,6 +122,12 @@ var aim := -1                    # 고른 패 번호
 var danger: Array[Vector2i] = []
 var pattern := 0
 var cur_pattern := ""
+var runs: Array = []             # 지난 판 기록
+var run := {}                    # 이번 판 기록
+var battle_turn0 := 0
+var battle_hp0 := 5
+var prev_mode := ""
+var rec_page := 0
 var floats: Array = []           # 떠오르는 글자 {text, pos, color, t}
 var log_lines: Array = []        # 최근 일 기록
 var hover_hex := Vector2i(99, 99)
@@ -137,6 +144,8 @@ func _ready() -> void:
 	_load_mugarok()
 	ui = Control.new()
 	add_child(ui)
+	_load_runs()
+	run = {"date": Time.get_datetime_string_from_system(false, true), "result": "", "battles": [], "card_use": {}}
 	_make_map()
 	_show_map()
 
@@ -199,6 +208,8 @@ func _start_battle() -> void:
 	pattern = 0
 	aim = -1
 	draw_pile.clear(); discard.clear(); hand.clear()
+	battle_turn0 = turn
+	battle_hp0 = player_hp
 	for id in deck_counts:
 		for n in int(deck_counts[id]):
 			draw_pile.append(id)
@@ -223,11 +234,11 @@ func _draw_cards(n: int) -> void:
 
 func _next_ghost(text: String) -> void:
 	# 싸움에서 이김 (쓰러트리거나 한을 풀었음)
+	_record_battle("한 풀기" if han_gauge <= 0 else "쓰러트림")
 	if node_type == "boss":
-		mode = "result"
 		message = text + "  우두머리를 넘었어요!"
-		_clear_ui()
-		queue_redraw()
+		_finish_run("우두머리 통과")
+		_show_result()
 		return
 	if node_type == "elite":
 		var not_owned := []
@@ -318,6 +329,8 @@ func _lose() -> void:
 	player_hp = 0
 	game_over = true
 	message = "쓰러졌어요... (R키로 다시 시작)"
+	_record_battle("패배")
+	_finish_run("%d층에서 쓰러짐" % (cur_floor + 1))
 
 # ================= 한 풀기 =================
 func _load_mugarok() -> void:
@@ -607,6 +620,8 @@ func _play_card(idx: int, h: Vector2i) -> void:
 					"rope":
 						ropes[h] = 3
 						message = "금줄을 쳤어요. 3턴 동안 귀신이 못 지나가요"
+	if used:
+		run["card_use"][id] = int(run["card_use"].get(id, 0)) + 1
 	if used and mode == "battle" and idx < hand.size() and hand[idx] == id:
 		hand.remove_at(idx)
 		discard.append(id)
@@ -643,6 +658,8 @@ func _build_battle_ui() -> void:
 	_btn("턴 끝", Vector2(1150, 588), Vector2(110, 78), _on_end_turn, game_over)
 	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(20, 676), Vector2(240, 36), _on_pick,
 		game_over or items_left.size() < 2)
+	if game_over:
+		_btn("전투 기록 보기", Vector2(520, 676), Vector2(200, 36), _show_records)
 	var bb := _btn("한 풀기 +20% (한 토큰 1)", Vector2(270, 676), Vector2(240, 36), _on_boost, game_over or (han_tokens < 1 and not boost))
 	bb.toggle_mode = true
 	bb.set_pressed_no_signal(boost)
@@ -737,6 +754,9 @@ func _draw() -> void:
 		return
 	if mode == "map":
 		_draw_map(f)
+		return
+	if mode == "records":
+		_draw_records(f)
 		return
 	if mode in ["shop", "event", "rest"]:
 		_draw_room(f)
@@ -955,6 +975,7 @@ func _show_map() -> void:
 			if available(fl, i):
 				var t: String = map_nodes[fl][i]["type"]
 				_btn(NODE_NAMES[t], node_pos(fl, i) - Vector2(55, 18), Vector2(110, 36), _enter_node.bind(fl, i))
+	_btn("전투 기록", Vector2(1120, 20), Vector2(140, 40), _show_records)
 	queue_redraw()
 
 func _enter_node(fl: int, i: int) -> void:
@@ -1192,3 +1213,111 @@ func _draw_tokens(f: Font, pos: Vector2, label: String, n: int, full: int, col: 
 func _draw_bar(pos: Vector2, w: float, ratio: float, col: Color) -> void:
 	draw_rect(Rect2(pos, Vector2(w, 10)), Color(0.25, 0.25, 0.3))
 	draw_rect(Rect2(pos, Vector2(w * clampf(ratio, 0.0, 1.0), 10)), col)
+
+
+# ================= 전투 기록 =================
+func _load_runs() -> void:
+	if FileAccess.file_exists(RUNS_PATH):
+		var fa := FileAccess.open(RUNS_PATH, FileAccess.READ)
+		var data = JSON.parse_string(fa.get_as_text())
+		if data is Array:
+			runs = data
+
+func _save_runs() -> void:
+	var fa := FileAccess.open(RUNS_PATH, FileAccess.WRITE)
+	fa.store_string(JSON.stringify(runs))
+
+func _record_battle(how: String) -> void:
+	run["battles"].append({"ghost": g["name"], "grade": g["grade"], "end": how,
+		"turns": turn - battle_turn0 + 1, "hurt": maxi(battle_hp0 - player_hp, 0), "floor": cur_floor + 1})
+
+func _finish_run(result: String) -> void:
+	if run.get("result", "") != "":
+		return
+	run["result"] = result
+	run["deck"] = deck_counts.duplicate()
+	run["luck"] = luck_objects.duplicate()
+	run["companions"] = companions.size()
+	runs.append(run)
+	while runs.size() > 30:
+		runs.pop_front()
+	_save_runs()
+
+func run_text(r: Dictionary) -> String:
+	var lines := []
+	lines.append("[%s] %s" % [r.get("date", ""), r.get("result", "진행 중")])
+	var bs := []
+	for b in r.get("battles", []):
+		bs.append("%d층 %s【%s】 %s (%d턴, 받은 피해 %d)" % [int(b["floor"]), b["ghost"], b["grade"], b["end"], int(b["turns"]), int(b["hurt"])])
+	lines.append("싸움: " + (" / ".join(PackedStringArray(bs)) if bs.size() > 0 else "없음"))
+	var dk := []
+	var deck: Dictionary = r.get("deck", {})
+	for id in deck:
+		if int(deck[id]) > 0:
+			dk.append("%s %d" % [CARDS[id]["name"], int(deck[id])])
+	lines.append("덱: " + ", ".join(PackedStringArray(dk)))
+	lines.append("운 물건: " + ", ".join(PackedStringArray(r.get("luck", []))) + "   동료 %d" % int(r.get("companions", 0)))
+	var use: Dictionary = r.get("card_use", {})
+	var keys := use.keys()
+	keys.sort_custom(func(a, b): return int(use[a]) > int(use[b]))
+	var top := []
+	for k in keys.slice(0, 5):
+		top.append("%s %d번" % [CARDS[k]["name"], int(use[k])])
+	lines.append("많이 쓴 카드: " + ", ".join(PackedStringArray(top)))
+	return "\n".join(PackedStringArray(lines))
+
+func _show_records() -> void:
+	if mode != "records":
+		prev_mode = mode
+	mode = "records"
+	_clear_ui()
+	var pages := maxi(1, ceili(runs.size() / 3.0))
+	rec_page = clampi(rec_page, 0, pages - 1)
+	_btn("돌아가기", Vector2(1120, 20), Vector2(140, 40), _close_records)
+	_btn("◀ 최근", Vector2(30, 660), Vector2(120, 40), _rec_turn.bind(-1), rec_page <= 0)
+	_btn("이전 ▶", Vector2(160, 660), Vector2(120, 40), _rec_turn.bind(1), rec_page >= pages - 1)
+	_btn("전부 복사하기", Vector2(300, 660), Vector2(180, 40), _copy_records, runs.is_empty())
+	queue_redraw()
+
+func _rec_turn(d: int) -> void:
+	rec_page += d
+	_show_records()
+
+func _copy_records() -> void:
+	var all := []
+	for i in range(runs.size() - 1, -1, -1):
+		all.append(run_text(runs[i]))
+	DisplayServer.clipboard_set("\n\n".join(PackedStringArray(all)))
+	message = "기록을 복사했어요. Claude에게 붙여 넣어 보세요."
+	queue_redraw()
+
+func _close_records() -> void:
+	mode = prev_mode
+	match prev_mode:
+		"map":
+			_show_map()
+		"result":
+			_show_result()
+		_:
+			_build_battle_ui()
+
+func _show_result() -> void:
+	mode = "result"
+	_clear_ui()
+	_btn("전투 기록 보기", Vector2(440, 600), Vector2(200, 44), _show_records)
+	queue_redraw()
+
+func _draw_records(f: Font) -> void:
+	draw_string(f, Vector2(30, 46), "전투 기록 (최근 판부터, 모두 %d판)" % runs.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 26)
+	if runs.is_empty():
+		draw_string(f, Vector2(30, 110), "아직 끝난 판이 없어요. 우두머리를 넘거나 쓰러지면 기록돼요.", HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+	var y := 100.0
+	for n in 3:
+		var i := runs.size() - 1 - (rec_page * 3 + n)
+		if i < 0:
+			break
+		draw_rect(Rect2(24, y - 22, 1230, 170), Color(1, 1, 1, 0.05))
+		draw_multiline_string(f, Vector2(36, y), run_text(runs[i]), HORIZONTAL_ALIGNMENT_LEFT, 1200, 16, 8)
+		y += 182
+	if message != "" and message.begins_with("기록을"):
+		draw_string(f, Vector2(500, 686), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.6, 1, 0.6))
