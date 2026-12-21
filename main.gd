@@ -208,6 +208,8 @@ func _start_battle() -> void:
 	pattern = 0
 	aim = -1
 	draw_pile.clear(); discard.clear(); hand.clear()
+	items_left = ITEMS.duplicate()
+	item_pick = 0
 	battle_turn0 = turn
 	battle_hp0 = player_hp
 	for id in deck_counts:
@@ -308,7 +310,8 @@ func hit_ghost(kind: String, base: float) -> void:
 	message = "%s 공격! %s (피해 %s)" % [kind, word, str(snappedf(dmg, 0.1))]
 	if g["reflect"] and kind == "던지기":
 		player_hp -= 1
-		message += "  거울이 되돌렸어요! 내 체력 -1"
+		_float("-1 반사!", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
+		message += "  거울이 던진 걸 되돌렸어요! 내 체력 -1"
 		if player_hp <= 0:
 			_lose()
 			return
@@ -384,9 +387,6 @@ func chance_for(id: String) -> int:
 
 func _soothe(id: String) -> bool:
 	var m: String = CARDS[id]["method"]
-	if id == "altar" and current_item() == "":
-		message = "제물상에 올릴 아이템이 없어요"
-		return false
 	if boost and han_tokens < 1:
 		message = "+20%를 쓰려면 한 토큰이 필요해요"
 		return false
@@ -831,7 +831,7 @@ func _draw() -> void:
 		var pt := predict_text(aim_id)
 		if pt != "":
 			var gp2 := hex_to_pixel(ghost) + Vector2(26, -6)
-			draw_rect(Rect2(gp2 + Vector2(-4, -18), Vector2(190, 26)), Color(0, 0, 0, 0.7))
+			draw_rect(Rect2(gp2 + Vector2(-4, -18), Vector2(300, 26)), Color(0, 0, 0, 0.7))
 			draw_string(f, gp2, pt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 0.7))
 	# 떠오르는 글자
 	for fl in floats:
@@ -857,7 +857,9 @@ func _draw() -> void:
 		cycle.append(PATTERN_TEXT[pt])
 	draw_string(f, Vector2(x, 156), "공격 순서: " + " → ".join(PackedStringArray(cycle)), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
 	draw_string(f, Vector2(x, 176), "이동: 한 턴에 %d칸, 공격받으면 1 피해" % int(g["speed"]), HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(0.8, 0.8, 0.8))
-	var ry := 204.0
+	if g["reflect"]:
+		draw_string(f, Vector2(x, 196), "반사: 던지기 카드로 때리면 내 체력 -1", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color(1, 0.4, 0.4))
+	var ry := 222.0
 	draw_string(f, Vector2(x, ry), "약점", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.7, 0.7))
 	ry += 24
 	for k in ["던지기", "들고 쓰기", "놓아두기"]:
@@ -1198,7 +1200,10 @@ func predict_text(id: String) -> String:
 		word = "약점"
 	elif mult < 1.0:
 		word = "강함"
-	return "피해 %s (%s)" % [str(snappedf(dmg, 0.1)), word]
+	var warn := ""
+	if g["reflect"] and c["kind"] == "던지기":
+		warn = " · 반사! 내 체력 -1"
+	return "피해 %s (%s)%s" % [str(snappedf(dmg, 0.1)), word, warn]
 
 func _draw_tokens(f: Font, pos: Vector2, label: String, n: int, full: int, col: Color) -> void:
 	draw_string(f, pos + Vector2(0, 6), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
