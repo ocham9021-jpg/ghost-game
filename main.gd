@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 불탄 부채"
+const VERSION := "12-21 상점·이벤트"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1240,32 +1240,65 @@ func _draw_map(f: Font) -> void:
 # ================= 상점 / 이벤트 / 쉼터 =================
 var room_title := ""
 var room_text := ""
+var discard_mode := false        # 상점에서 버릴 카드 고르는 중
+var event_card := ""             # 여우 가면 행상이 파는 카드
 
-func _room_buttons(list: Array) -> void:
+func _room_buttons(list: Array, y0 := 360.0) -> void:
 	_clear_ui()
-	var y := 330.0
+	var y := y0
 	for item in list:
 		_btn(item[0], Vector2(380, y), Vector2(520, 46), item[1], item.size() > 2 and item[2])
 		y += 56
 	queue_redraw()
 
+func owned_total() -> int:
+	var t := 0
+	for k in owned:
+		t += int(owned[k])
+	return t
+
+func _fix_deck() -> void:
+	for k in deck_counts.keys():
+		deck_counts[k] = mini(int(deck_counts[k]), int(owned.get(k, 0)))
+
+# ---------- 상점 ----------
 func _open_shop() -> void:
 	mode = "shop"
 	room_title = "상점"
-	room_text = "떠돌이 상인이 보따리를 풀었어요. 재료로 카드를 사거나 덱을 늘릴 수 있어요."
-	shop_offer = []
+	room_text = "떠돌이 상인이 보따리를 풀었어요."
+	discard_mode = false
+	_new_offer()
+	_shop_ui()
+
+func _new_offer() -> void:
 	var pool: Array = CARD_ORDER.duplicate()
 	pool.shuffle()
 	shop_offer = pool.slice(0, 3)
-	_shop_ui()
 
 func _shop_ui() -> void:
-	var list := []
-	for id in shop_offer:
-		list.append(["%s 사기 (재료 2) — %s" % [CARDS[id]["name"], CARDS[id]["desc"]], _buy_card.bind(id), materials < 2])
-	list.append(["덱 최대 장수 +2 (재료 3, 지금 %d장)" % deck_max, _buy_deck, materials < 3 or deck_max >= 14])
-	list.append(["나가기", _show_map])
-	_room_buttons(list)
+	_clear_ui()
+	if discard_mode:
+		var y := 150.0
+		var x := 80.0
+		for id in CARD_ORDER:
+			if int(owned.get(id, 0)) <= 0:
+				continue
+			_btn("%s (%d장)" % [CARDS[id]["name"], int(owned[id])], Vector2(x, y), Vector2(260, 40), _discard_card.bind(id), owned_total() <= 5)
+			y += 48
+			if y > 600:
+				y = 150.0
+				x += 290.0
+		_btn("그만두기", Vector2(1040, 640), Vector2(200, 46), _shop_cancel_discard)
+		queue_redraw()
+		return
+	for i in shop_offer.size():
+		var id: String = shop_offer[i]
+		_btn("사기 (재료 2)", Vector2(200 + i * 300, 380), Vector2(260, 44), _buy_card.bind(id), materials < 2)
+	_btn("덱 최대 장수 +2 (재료 3)", Vector2(200, 470), Vector2(260, 46), _buy_deck, materials < 3 or deck_max >= 14)
+	_btn("카드 1장 버리기 (재료 1)", Vector2(500, 470), Vector2(260, 46), _shop_start_discard, materials < 1 or owned_total() <= 5)
+	_btn("새로 고침 (재료 1)", Vector2(800, 470), Vector2(260, 46), _shop_refresh, materials < 1)
+	_btn("나가기", Vector2(500, 560), Vector2(260, 50), _show_map)
+	queue_redraw()
 
 func _buy_card(id: String) -> void:
 	materials -= 2
@@ -1280,6 +1313,33 @@ func _buy_deck() -> void:
 	room_text = "덱 최대 장수가 %d장이 됐어요." % deck_max
 	_shop_ui()
 
+func _shop_refresh() -> void:
+	materials -= 1
+	_new_offer()
+	room_text = "상인이 다른 물건을 꺼냈어요."
+	_shop_ui()
+
+func _shop_start_discard() -> void:
+	discard_mode = true
+	room_text = "버릴 카드를 고르세요 (재료 1). 카드는 5장 넘게 남아 있어야 해요."
+	_shop_ui()
+
+func _shop_cancel_discard() -> void:
+	discard_mode = false
+	room_text = "떠돌이 상인이 보따리를 풀었어요."
+	_shop_ui()
+
+func _discard_card(id: String) -> void:
+	materials -= 1
+	owned[id] = int(owned[id]) - 1
+	if int(owned[id]) <= 0:
+		owned.erase(id)
+	_fix_deck()
+	discard_mode = false
+	room_text = "%s 한 장을 버렸어요." % CARDS[id]["name"]
+	_shop_ui()
+
+# ---------- 쉼터 ----------
 func _open_rest() -> void:
 	mode = "rest"
 	room_title = "쉼터"
@@ -1298,34 +1358,59 @@ func _rest_choice(c: String) -> void:
 		message = "마음을 가다듬었어요. 한 토큰 %d" % han_tokens
 	_show_map()
 
-const EVENTS := ["korea", "japan", "china", "west"]
+# ---------- 이벤트 ----------
+const EVENTS := ["shrine", "omikuji", "mahjong", "chapel", "gut", "fox", "taoist", "exorcist"]
+
+func _random_card(kind := "") -> String:
+	var pool := []
+	for id in CARD_ORDER:
+		if kind == "" or CARDS[id]["type"] == kind:
+			pool.append(id)
+	return pool.pick_random()
 
 func _open_event() -> void:
 	mode = "event"
 	event_id = EVENTS.pick_random()
 	event_done = false
 	match event_id:
-		"korea":
-			room_title = "【한국】 서낭당"
+		"shrine":
+			room_title = "서낭당"
 			room_text = "고갯마루에 돌무더기와 오색 천이 걸린 나무가 있어요."
 			_room_buttons([["돌을 하나 얹고 소원을 빈다", _event_choice.bind(1)], ["그냥 지나간다", _show_map]])
-		"japan":
-			room_title = "【일본】 신사의 오미쿠지"
+		"omikuji":
+			room_title = "신사의 제비뽑기"
 			room_text = "작은 신사에 제비뽑기 통이 놓여 있어요."
 			_room_buttons([["제비를 뽑는다", _event_choice.bind(1)], ["그냥 지나간다", _show_map]])
-		"china":
-			room_title = "【중국】 마작 내기"
+		"mahjong":
+			room_title = "마작 내기"
 			room_text = "노름꾼 귀신이 한 판 하자고 손짓해요. 한 토큰 2개를 걸어야 해요."
 			_room_buttons([["한 토큰 2개를 건다", _event_choice.bind(1), han_tokens < 2], ["그냥 지나간다", _show_map]])
-		"west":
-			room_title = "【서양】 버려진 예배당"
+		"chapel":
+			room_title = "버려진 예배당"
 			room_text = "부서진 스테인드글라스 사이로 빛이 들어와요."
 			_room_buttons([["기도한다: 체력 +2", _event_choice.bind(1)], ["제단을 뒤진다: 성수 카드 1장", _event_choice.bind(2)], ["그냥 지나간다", _show_map]])
+		"gut":
+			room_title = "굿판"
+			room_text = "마을 공터에서 무당이 굿을 하고 있어요. 재료를 보태면 넋을 달래는 법을 하나 알려 준대요."
+			_room_buttons([["재료 2개를 보탠다: 한 풀기 카드 1장", _event_choice.bind(1), materials < 2], ["그냥 지나간다", _show_map]])
+		"fox":
+			room_title = "여우 가면 행상"
+			event_card = _random_card()
+			room_text = "여우 가면을 쓴 장사꾼이 「%s」을(를) 재료 1개에 팔겠대요. 어딘가 수상해요." % CARDS[event_card]["name"]
+			_room_buttons([["산다 (재료 1)", _event_choice.bind(1), materials < 1], ["그냥 지나간다", _show_map]])
+		"taoist":
+			room_title = "도사의 부적 가게"
+			room_text = "수염 긴 도사가 직접 쓴 부적을 팔고 있어요."
+			_room_buttons([["부적 카드 사기 (재료 1)", _event_choice.bind(1), materials < 1], ["금줄 카드 사기 (재료 2)", _event_choice.bind(2), materials < 2], ["그냥 지나간다", _show_map]])
+		"exorcist":
+			room_title = "떠돌이 퇴마사"
+			room_text = "낡은 외투의 퇴마사가 카드 한 장을 다른 것으로 바꿔 주겠대요. 무엇이 나올지는 몰라요."
+			_room_buttons([["카드 한 장을 맡긴다 (랜덤으로 바뀜)", _event_choice.bind(1), owned_total() <= 0], ["그냥 지나간다", _show_map]])
 
 func _event_choice(c: int) -> void:
 	var r := randi() % 100
 	match event_id:
-		"korea":
+		"shrine":
 			if r < 50:
 				var not_owned := []
 				for k in LUCK_OBJECTS.keys():
@@ -1340,7 +1425,7 @@ func _event_choice(c: int) -> void:
 					room_text = "돌무더기 밑에서 재료 2개를 찾았어요."
 			else:
 				room_text = "아무 일도 일어나지 않았어요."
-		"japan":
+		"omikuji":
 			if r < 30:
 				deck_max = mini(deck_max + 2, 14)
 				room_text = "대길(大吉)! 덱 최대 장수 +2 (지금 %d장)" % deck_max
@@ -1350,27 +1435,83 @@ func _event_choice(c: int) -> void:
 			else:
 				player_hp = maxi(player_hp - 1, 1)
 				room_text = "흉(凶)... 체력 -1"
-		"china":
+		"mahjong":
 			if r < 50:
 				han_tokens += 2
-				room_text = "이겼어요! 한 토큰 +2 (건 것까지 4개를 돌려받음)"
+				room_text = "이겼어요! 한 토큰 +2"
 			else:
 				han_tokens -= 2
 				room_text = "졌어요... 한 토큰 -2"
-		"west":
+		"chapel":
 			if c == 1:
 				player_hp = mini(player_hp + 2, 5)
 				room_text = "따뜻한 빛이 감싸요. 체력 %d" % player_hp
 			else:
 				owned["water"] = int(owned.get("water", 0)) + 1
 				room_text = "제단 밑에서 성수병을 찾았어요. 성수 카드 +1"
+		"gut":
+			materials -= 2
+			var id := _random_card("soothe")
+			owned[id] = int(owned.get(id, 0)) + 1
+			room_text = "무당이 「%s」을(를) 가르쳐 줬어요. 한 풀기 카드 +1" % CARDS[id]["name"]
+		"fox":
+			materials -= 1
+			owned[event_card] = int(owned.get(event_card, 0)) + 1
+			room_text = "「%s」을(를) 샀어요." % CARDS[event_card]["name"]
+			if r < 30:
+				han_tokens = maxi(han_tokens - 1, 0)
+				room_text += " 그런데 손이 서늘해져요... 저주받은 물건이었어요. 한 토큰 -1"
+		"taoist":
+			var id := "talisman" if c == 1 else "rope"
+			materials -= 1 if c == 1 else 2
+			owned[id] = int(owned.get(id, 0)) + 1
+			room_text = "%s 카드를 샀어요." % CARDS[id]["name"]
+		"exorcist":
+			var mine := []
+			for k in owned:
+				if int(owned[k]) > 0:
+					mine.append(k)
+			var old: String = mine.pick_random()
+			var nw := _random_card()
+			owned[old] = int(owned[old]) - 1
+			if int(owned[old]) <= 0:
+				owned.erase(old)
+			owned[nw] = int(owned.get(nw, 0)) + 1
+			_fix_deck()
+			room_text = "「%s」이(가) 「%s」(으)로 바뀌었어요." % [CARDS[old]["name"], CARDS[nw]["name"]]
 	_room_buttons([["지도로 돌아가기", _show_map]])
 
 func _draw_room(f: Font) -> void:
-	draw_string(f, Vector2(380, 180), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 34)
-	draw_string(f, Vector2(380, 230), room_text, HORIZONTAL_ALIGNMENT_LEFT, 560, 19)
-	draw_string(f, Vector2(380, 300), "체력 %d   한 토큰 %d   재료 %d" % [player_hp, han_tokens, materials], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.8, 0.8))
+	var info := "체력 %d · 한 토큰 %d · 재료 %d · 가진 카드 %d장 · 덱 최대 %d장" % [player_hp, han_tokens, materials, owned_total(), deck_max]
+	if mode == "shop":
+		draw_string(f, Vector2(80, 70), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 34)
+		draw_string(f, Vector2(80, 104), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.8, 0.8, 0.8))
+		draw_string(f, Vector2(80, 136), room_text, HORIZONTAL_ALIGNMENT_LEFT, 1100, 18, Color(0.95, 0.9, 0.7))
+		if discard_mode:
+			return
+		for i in shop_offer.size():
+			_draw_big_card(f, shop_offer[i], Rect2(200 + i * 300, 170, 260, 200))
+		return
+	# 이벤트·쉼터: 가운데 상자
+	var box := Rect2(340, 110, 600, 230)
+	draw_rect(box, Color(0.12, 0.12, 0.17))
+	draw_rect(box, Color(0.5, 0.45, 0.65), false, 2.0)
+	draw_string(f, Vector2(370, 160), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32)
+	draw_multiline_string(f, Vector2(370, 205), room_text, HORIZONTAL_ALIGNMENT_LEFT, 540, 19, 5)
+	draw_string(f, Vector2(370, 325), info, HORIZONTAL_ALIGNMENT_LEFT, 560, 15, Color(0.75, 0.75, 0.75))
 
+func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
+	var c: Dictionary = CARDS[id]
+	var attack: bool = c["type"] == "attack"
+	var strip := Color(0.95, 0.55, 0.2) if attack else Color(0.6, 0.45, 0.95)
+	draw_rect(r, Color(0.13, 0.14, 0.19))
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), strip)
+	draw_rect(r, Color(0.35, 0.37, 0.45), false, 1.5)
+	draw_string(f, r.position + Vector2(14, 44), c["name"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 22)
+	var sub: String = ("공격 · " + c["kind"] + " · 행동1 한1") if attack else ("한 풀기 · " + c["method"] + " · 행동1")
+	draw_string(f, r.position + Vector2(14, 70), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 14, Color(0.8, 0.8, 0.85))
+	draw_multiline_string(f, r.position + Vector2(14, 100), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 16, 4)
+	draw_string(f, r.position + Vector2(14, r.size.y - 14), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.65, 0.65, 0.7))
 
 # ================= 보이게 하기 =================
 func _float(text: String, at: Vector2, col: Color) -> void:
