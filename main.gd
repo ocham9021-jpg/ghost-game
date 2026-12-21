@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 한 풀기 5단계"
+const VERSION := "12-21 카드 안 겹침"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -44,13 +44,13 @@ const CARDS := {
 	"bell":     {"name": "방울", "type": "attack", "kind": "들고 쓰기", "desc": "주변 6칸, 피해 1, 밀어냄", "instant": true},
 	"mirror":   {"name": "팔괘 거울", "type": "attack", "kind": "들고 쓰기", "desc": "이번 턴 막고 되돌림", "instant": true},
 	"silver":   {"name": "은 단검", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 1, 다음 피해 1.5배"},
-	"talisman": {"name": "부적", "type": "attack", "kind": "놓아두기", "desc": "2칸 안에 놓음, 밟으면 피해 2 (최대 2장, 넘으면 오래된 것 사라짐)"},
+	"talisman": {"name": "부적", "type": "attack", "kind": "놓아두기", "desc": "2칸 안에 놓음, 밟으면 피해 2 (최대 2장)"},
 	"rope":     {"name": "금줄", "type": "attack", "kind": "놓아두기", "desc": "2칸 안, 3턴 동안 못 지나감"},
 	"incense":  {"name": "향로", "type": "soothe", "method": "달래기", "desc": "3칸 안, 슬픔이면 +20%"},
 	"lullaby":  {"name": "자장가", "type": "soothe", "method": "달래기", "desc": "2칸 안, 모든 귀신 +10%"},
 	"soulbell": {"name": "넋 부르는 방울", "type": "soothe", "method": "사연 묻기", "desc": "2칸 안, 억울이면 공격 범위 줄임"},
 	"scissors": {"name": "무녀의 가위", "type": "soothe", "method": "타이르기", "desc": "바로 옆, 집착이면 +20%·못 쫓아옴"},
-	"altar":    {"name": "제물상", "type": "soothe", "method": "아이템 주기", "desc": "2칸 안, 아이템을 올림, 분노면 한 턴 쉼"},
+	"altar":    {"name": "제물상", "type": "soothe", "method": "아이템 주기", "desc": "2칸 안, 아이템 올림, 분노면 한 턴 쉼"},
 	"cup":      {"name": "술잔", "type": "soothe", "method": "아이템 주기", "desc": "3칸 안, 성공하면 한 토큰 +1"},
 }
 const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror", "silver", "talisman", "rope",
@@ -756,7 +756,7 @@ func _build_battle_ui() -> void:
 		var line2 := ""
 		if c["type"] == "soothe":
 			var k := known_react(c["method"])
-			line2 = "%s · 행동1%s · %s" % [c["method"], " 한1" if boost else "", ("%s %s 운+%d%%" % [k, OUTCOME_HINT[k], chance_for(id)]) if k != "?" else "?"]
+			line2 = "%s · 행동1%s · %s" % [c["method"], " 한1" if boost else "", ("%s 운%d%%" % [k, chance_for(id)]) if k != "?" else "반응 ?"]
 		else:
 			line2 = "%s · 행동1 한1" % c["kind"]
 		var b := _btn("%s\n%s\n%s" % [c["name"], line2, c["desc"]], Vector2(20 + i * 250, 588), Vector2(240, 78),
@@ -766,6 +766,8 @@ func _build_battle_ui() -> void:
 		b.add_theme_font_size_override("font_size", 13)
 		b.clip_text = true
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.custom_minimum_size = Vector2.ZERO
+		b.size = Vector2(240, 78)
 		if c["type"] == "soothe":
 			b.add_theme_color_override("font_color", Color(0.8, 0.75, 1.0))
 	_btn("막기\n(행동1 + 한1)", Vector2(1030, 588), Vector2(110, 78), _on_block,
