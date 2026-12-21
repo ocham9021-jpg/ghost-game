@@ -25,7 +25,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 몸싸움 카드"
+const VERSION := "12-21 이동 편하게"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -61,7 +61,7 @@ const GHOSTS := [
 	 "hint": "...비가 그치질 않아... 아무도 날 다시 펴 주지 않아..."},
 	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 9,
 	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
-	 "patterns": ["ring", "chase"], "speed": 2, "reflect": false,
+	 "patterns": ["ring", "chase"], "speed": 2, "keep": 1, "reflect": false,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "새 옷",
 	 "hint": "...안 놓을 거야... 넌 계속 나랑 놀아야 해... 이 옷은 너무 더러워..."},
 	{"name": "깨진 거울", "grade": "怨", "han": "억울", "hp": 14.0, "han_max": 12,
@@ -117,6 +117,8 @@ var resting := false
 var reflecting := false
 var vulnerable := false
 var blocking := false
+var free_move := 1               # 매 턴 공짜 이동 1칸
+var was_in_danger := false       # 턴 시작 때 붉은 칸에 서 있었는지
 var grappling := false          # 이번 턴 들고 쓰기 카드를 씀 (닿음 피해 없음)
 var mugarok := {}
 var companions: Array = []
@@ -213,6 +215,7 @@ func _start_battle() -> void:
 	ropes.clear()
 	angry = false; shrink = false; rooted = false; resting = false
 	reflecting = false; vulnerable = false; blocking = false; boost = false; grappling = false
+	free_move = 1
 	action_tokens = ACTION_PER_TURN
 	pattern = 0
 	aim = -1
@@ -230,6 +233,7 @@ func _start_battle() -> void:
 	_draw_cards(DRAW_PER_TURN)
 	log_lines.clear()
 	_plan_attack()
+	was_in_danger = player in danger
 	message = "【%s】 %s 등장! 카드를 눌러 범위를 보고, 칸을 클릭해 쓰세요" % [g["grade"], g["name"]]
 	_build_battle_ui()
 
@@ -572,9 +576,9 @@ func _ghost_turn() -> void:
 		player_hp -= 1
 		_float("-1 닿음", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
 		message = "공격은 피했지만 귀신 몸에 닿았어요... 체력 -1"
-	elif danger.size() > 0 and dist(player, ghost) == 2:
+	elif was_in_danger and danger.size() > 0:
 		han_tokens += 1
-		message = "귀신 가까이에서 딱 맞게 피했어요! 한 토큰 +1"
+		message = "붉은 칸에서 빠져나와 피했어요! 한 토큰 +1"
 	elif resting:
 		message = "귀신이 제물상 앞에서 쉬었어요"
 	else:
@@ -597,7 +601,7 @@ func _ghost_turn() -> void:
 		battle_log.append("%d턴 귀신: 묶여서 못 움직임 (%s)" % [turn, tile_name(ghost)])
 	else:
 		for step in int(g["speed"]):
-			if dist(player, ghost) <= 1:
+			if dist(player, ghost) <= int(g.get("keep", 2)):
 				break
 			var best := ghost
 			for d in DIRS:
@@ -617,6 +621,7 @@ func _ghost_turn() -> void:
 		if ghost != g_from:
 			battle_log.append("%d턴 귀신: %s → %s 이동" % [turn, tile_name(g_from), tile_name(ghost)])
 	_plan_attack()
+	was_in_danger = player in danger
 
 # ================= 카드 쓰기 =================
 func card_range(id: String, h: Vector2i) -> bool:
@@ -779,6 +784,7 @@ func _on_end_turn() -> void:
 		blocking = false
 		reflecting = false
 		grappling = false
+		free_move = 1
 		action_tokens = ACTION_PER_TURN
 		if turn % 2 == 0:
 			han_tokens += HAN_PER_TURN
@@ -826,10 +832,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			var idx := aim
 			aim = -1
 			_play_card(idx, h)
-		elif h in cells and h != ghost and dist(h, player) == 1 and action_tokens >= 1:
+		elif h in cells and h != ghost and dist(h, player) == 1 and can_move():
 			battle_log.append("%d턴 나: %s → %s 이동" % [turn, tile_name(player), tile_name(h)])
 			player = h
-			action_tokens -= 1
+			if free_move > 0:
+				free_move -= 1
+			else:
+				action_tokens -= 1
 			message = "이동했어요"
 		_build_battle_ui()
 
@@ -879,7 +888,7 @@ func _draw() -> void:
 		if aim_id != "" and card_range(aim_id, h):
 			draw_colored_polygon(hex_points(h, 7.0), Color(aim_col.r, aim_col.g, aim_col.b, 0.25))
 			draw_polyline(inner, aim_col, 4.0)
-		elif aim_id == "" and dist(h, player) == 1 and action_tokens >= 1 and h != ghost and not game_over:
+		elif aim_id == "" and dist(h, player) == 1 and can_move() and h != ghost and not game_over:
 			draw_polyline(inner, Color(0.3, 0.95, 0.5), 4.0)
 		if ropes.has(h):
 			draw_polyline(inner, Color(0.95, 0.95, 0.8), 2.0)
@@ -912,6 +921,7 @@ func _draw() -> void:
 	draw_string(f, Vector2(20, 58), "내 체력 %d / 5" % player_hp, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
 	_draw_bar(Vector2(130, 49), 150, player_hp / 5.0, Color(0.9, 0.4, 0.4))
 	_draw_tokens(f, Vector2(20, 82), "행동 토큰", action_tokens, ACTION_PER_TURN, Color(0.4, 0.9, 0.5))
+	draw_string(f, Vector2(200, 88), "공짜 이동 %d" % free_move, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.9, 1.0))
 	_draw_tokens(f, Vector2(20, 106), "한 토큰", han_tokens, 0, Color(0.75, 0.5, 1.0))
 	draw_string(f, Vector2(20, 136), "덱 %d장 · 버린 카드 %d장" % [draw_pile.size(), discard.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
 	draw_string(f, Vector2(20, 158), "동료 %d · 재료 %d · 운 +%d%%" % [companions.size(), materials, luck_bonus()], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
@@ -1465,3 +1475,7 @@ func tiles_text(list: Array) -> String:
 		names.append(tile_name(h))
 	names.sort()
 	return " ".join(PackedStringArray(names))
+
+
+func can_move() -> bool:
+	return free_move > 0 or action_tokens >= 1
