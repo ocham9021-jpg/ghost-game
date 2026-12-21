@@ -25,7 +25,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 칸 이름 숨김"
+const VERSION := "12-21 싸움마다 저장"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1323,6 +1323,15 @@ func _save_runs() -> void:
 func _record_battle(how: String) -> void:
 	run["battles"].append({"ghost": g["name"], "grade": g["grade"], "end": how,
 		"turns": turn - battle_turn0 + 1, "hurt": maxi(battle_hp0 - player_hp, 0), "floor": cur_floor + 1, "log": battle_log})
+	# 싸움이 끝날 때마다 바로 저장 (판이 안 끝나도 남음)
+	run["deck"] = deck_counts.duplicate()
+	run["luck"] = luck_objects.duplicate()
+	run["companions"] = companions.size()
+	if not runs.has(run):
+		runs.append(run)
+		while runs.size() > 30:
+			runs.pop_front()
+	_save_runs()
 
 func _finish_run(result: String) -> void:
 	if run.get("result", "") != "":
@@ -1331,14 +1340,16 @@ func _finish_run(result: String) -> void:
 	run["deck"] = deck_counts.duplicate()
 	run["luck"] = luck_objects.duplicate()
 	run["companions"] = companions.size()
-	runs.append(run)
+	if not runs.has(run):
+		runs.append(run)
 	while runs.size() > 30:
 		runs.pop_front()
 	_save_runs()
 
 func run_text(r: Dictionary, detail := false) -> String:
 	var lines := []
-	lines.append("[%s] %s" % [r.get("date", ""), r.get("result", "진행 중")])
+	var res: String = r.get("result", "")
+	lines.append("[%s] %s" % [r.get("date", ""), res if res != "" else "진행 중 (끝나지 않은 판)"])
 	var bs := []
 	for b in r.get("battles", []):
 		bs.append("%d층 %s【%s】 %s (%d턴, 받은 피해 %d)" % [int(b["floor"]), b["ghost"], b["grade"], b["end"], int(b["turns"]), int(b["hurt"])])
