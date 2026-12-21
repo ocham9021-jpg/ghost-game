@@ -17,6 +17,10 @@ const DRAW_PER_TURN := 4
 const HAN_PER_TURN := 1          # 2턴마다 1개
 const ITEMS := ["실과 바늘", "새 옷", "천 조각"]
 const REACT := {"좋음": {"chance": 70, "amount": 3}, "보통": {"chance": 50, "amount": 1}, "나쁨": {"chance": 25, "amount": 1}}
+const OUTCOMES := [-2, -1, 0, 2, 3]
+const OUTCOME_DIST := {"좋음": [40, 30, 20, 10, 0], "보통": [15, 35, 30, 15, 5], "나쁨": [5, 15, 30, 30, 20]}
+const OUTCOME_HINT := {"좋음": "주로 -2~-1", "보통": "주로 -1~0", "나쁨": "주로 0~+2"}
+const TALISMAN_MAX := 2
 const STEP_UP := {"나쁨": "보통", "보통": "좋음", "좋음": "좋음"}
 const LUCK_OBJECTS := {
 	"복주머니": {"han": "all", "bonus": 10},
@@ -25,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 이동 편하게"
+const VERSION := "12-21 한 풀기 5단계"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -40,7 +44,7 @@ const CARDS := {
 	"bell":     {"name": "방울", "type": "attack", "kind": "들고 쓰기", "desc": "주변 6칸, 피해 1, 밀어냄", "instant": true},
 	"mirror":   {"name": "팔괘 거울", "type": "attack", "kind": "들고 쓰기", "desc": "이번 턴 막고 되돌림", "instant": true},
 	"silver":   {"name": "은 단검", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 1, 다음 피해 1.5배"},
-	"talisman": {"name": "부적", "type": "attack", "kind": "놓아두기", "desc": "2칸 안에 놓음, 밟으면 피해 2"},
+	"talisman": {"name": "부적", "type": "attack", "kind": "놓아두기", "desc": "2칸 안에 놓음, 밟으면 피해 2 (최대 2장, 넘으면 오래된 것 사라짐)"},
 	"rope":     {"name": "금줄", "type": "attack", "kind": "놓아두기", "desc": "2칸 안, 3턴 동안 못 지나감"},
 	"incense":  {"name": "향로", "type": "soothe", "method": "달래기", "desc": "3칸 안, 슬픔이면 +20%"},
 	"lullaby":  {"name": "자장가", "type": "soothe", "method": "달래기", "desc": "2칸 안, 모든 귀신 +10%"},
@@ -396,9 +400,23 @@ func reaction_for(id: String) -> String:
 		r = STEP_UP[r]
 	return r
 
+# 운: 결과가 한 단계 좋아질 확률
 func chance_for(id: String) -> int:
-	var c: int = REACT[reaction_for(id)]["chance"] + luck_bonus() + card_bonus(id) + (20 if boost else 0)
-	return clampi(c, 5, 95)
+	return clampi(luck_bonus() + card_bonus(id) + (20 if boost else 0), 0, 90)
+
+func roll_outcome(r: String, luck: int) -> int:
+	var dist: Array = OUTCOME_DIST[r]
+	var x := randi() % 100
+	var idx := 0
+	var acc := 0
+	for i in dist.size():
+		acc += int(dist[i])
+		if x < acc:
+			idx = i
+			break
+	if idx > 0 and randi() % 100 < luck:
+		idx -= 1
+	return OUTCOMES[idx]
 
 func _soothe(id: String) -> bool:
 	var m: String = CARDS[id]["method"]
@@ -433,27 +451,32 @@ func _soothe(id: String) -> bool:
 		resting = true
 		danger.clear()
 		extra = " 귀신이 한 턴 쉬어요."
-	var head := "%s(%s)%s 점사: %s, %d%% → " % [CARDS[id]["name"], m, (" [" + it + "]") if it != "" else "", r, c]
-	if randi() % 100 < c:
-		var amount: int = REACT[r]["amount"]
-		han_gauge -= amount
-		_float("성공! 한 -%d" % amount, hex_to_pixel(ghost) + Vector2(-34, -40), Color(0.6, 1, 0.6))
-		message = head + "성공! 한 -%d." % amount + extra
-		if id == "cup":
-			han_tokens += 1
-			message += " 한 토큰 +1"
-	else:
-		if r == "나쁨":
-			han_gauge = mini(han_gauge + 2, han_max)
-			_float("실패! 한 +2 화남", hex_to_pixel(ghost) + Vector2(-40, -40), Color(1, 0.4, 0.4))
+	var head := "%s(%s)%s 점사: %s, 운 +%d%% → " % [CARDS[id]["name"], m, (" [" + it + "]") if it != "" else "", r, c]
+	var v := roll_outcome(r, c)
+	han_gauge = mini(han_gauge + v, han_max)
+	var gp := hex_to_pixel(ghost) + Vector2(-34, -40)
+	match v:
+		-2:
+			_float("크게 풀림! 한 -2", gp, Color(0.5, 1, 0.5))
+			message = head + "크게 풀렸어요! 한 -2." + extra
+		-1:
+			_float("풀림 한 -1", gp, Color(0.7, 1, 0.7))
+			message = head + "조금 풀렸어요. 한 -1." + extra
+		0:
+			_float("반응 없음 0", gp, Color(0.85, 0.85, 0.85))
+			message = head + "아무 반응이 없어요." + extra
+		2:
+			_float("한 +2", gp, Color(1, 0.7, 0.45))
+			message = head + "한이 쌓였어요... 한 +2." + extra
+		3:
+			_float("한 +3 화남!", gp, Color(1, 0.35, 0.35))
 			angry = true
 			pattern -= last_step
 			_plan_attack()
-			message = head + "실패... 귀신이 화났어요! 한 +2, 공격이 넓어져요." + extra
-		else:
-			han_gauge = mini(han_gauge + 1, han_max)
-			_float("실패... 한 +1", hex_to_pixel(ghost) + Vector2(-34, -40), Color(1, 0.75, 0.5))
-			message = head + "실패... 한 +1." + extra
+			message = head + "크게 쌓이고 귀신이 화났어요! 한 +3, 공격이 넓어져요." + extra
+	if id == "cup" and v < 0:
+		han_tokens += 1
+		message += " 한 토큰 +1"
 	if han_gauge <= 0:
 		companions.append(g["name"])
 		_next_ghost(g["name"] + "의 한이 풀렸어요! 동료가 됐어요.")
@@ -576,7 +599,7 @@ func _ghost_turn() -> void:
 		player_hp -= 1
 		_float("-1 닿음", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
 		message = "공격은 피했지만 귀신 몸에 닿았어요... 체력 -1"
-	elif was_in_danger and danger.size() > 0:
+	elif was_in_danger and danger.size() > 0 and not chase_on:
 		han_tokens += 1
 		message = "붉은 칸에서 빠져나와 피했어요! 한 토큰 +1"
 	elif resting:
@@ -699,6 +722,8 @@ func _play_card(idx: int, h: Vector2i) -> void:
 						vulnerable = true
 						message += " 다음 피해 1.5배!"
 					"talisman":
+						if talismans.size() >= TALISMAN_MAX:
+							talismans.pop_front()
 						talismans.append(h)
 						message = "부적을 놓았어요. 귀신이 밟으면 발동해요"
 					"rope":
@@ -731,7 +756,7 @@ func _build_battle_ui() -> void:
 		var line2 := ""
 		if c["type"] == "soothe":
 			var k := known_react(c["method"])
-			line2 = "%s · 행동1%s · %s" % [c["method"], " 한1" if boost else "", ("%s %d%%" % [k, chance_for(id)]) if k != "?" else "?"]
+			line2 = "%s · 행동1%s · %s" % [c["method"], " 한1" if boost else "", ("%s %s 운+%d%%" % [k, OUTCOME_HINT[k], chance_for(id)]) if k != "?" else "?"]
 		else:
 			line2 = "%s · 행동1 한1" % c["kind"]
 		var b := _btn("%s\n%s\n%s" % [c["name"], line2, c["desc"]], Vector2(20 + i * 250, 588), Vector2(240, 78),
@@ -739,6 +764,8 @@ func _build_battle_ui() -> void:
 		b.toggle_mode = true
 		b.set_pressed_no_signal(aim == i)
 		b.add_theme_font_size_override("font_size", 13)
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		if c["type"] == "soothe":
 			b.add_theme_color_override("font_color", Color(0.8, 0.75, 1.0))
 	_btn("막기\n(행동1 + 한1)", Vector2(1030, 588), Vector2(110, 78), _on_block,
@@ -1303,8 +1330,9 @@ func predict_text(id: String) -> String:
 	if c["type"] == "soothe":
 		var k := known_react(c["method"])
 		if k == "?":
-			return "확률 ?% (처음 써 봄)"
-		return "%s · 성공 %d%%" % [reaction_for(id), chance_for(id)]
+			return "반응 ? (처음 써 봄)"
+		var rr := reaction_for(id)
+		return "%s · %s · 운 +%d%%" % [rr, OUTCOME_HINT[rr], chance_for(id)]
 	if not CARD_BASE.has(id):
 		return ""
 	var mult: float = g["resist"][c["kind"]]
