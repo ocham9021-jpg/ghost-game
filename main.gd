@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 동료 카드"
+const VERSION := "12-21 토큰 강화"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -54,10 +54,10 @@ const BASE_CARDS := {
 	"cup":      {"name": "술잔", "type": "soothe", "method": "아이템 주기", "desc": "3칸 안, 성공하면 한 토큰 +1"},
 }
 const ALLY_CARDS := {
-	"c_doll":     {"name": "대신 맞기", "type": "ally", "from": "버려진 인형", "desc": "이번 턴 공격을 한 번 대신 맞아 줌 (싸움마다 한 번)", "instant": true},
-	"c_umbrella": {"name": "빗물 받기", "type": "ally", "from": "찢어진 우산", "desc": "내 주변 1칸 한 얼룩을 모두 지움 (싸움마다 한 번)", "instant": true},
-	"c_mirror":   {"name": "비춰 보기", "type": "ally", "from": "깨진 거울", "desc": "모르는 한 풀기 반응 하나를 알려 줌 (싸움마다 한 번)", "instant": true},
-	"c_fan":      {"name": "부채질", "type": "ally", "from": "불탄 부채", "desc": "바로 옆 귀신을 1칸 밀어냄, 피해 없음 (싸움마다 한 번)"},
+	"c_doll":     {"name": "대신 맞기", "type": "ally", "from": "버려진 인형", "desc": "이번 턴 공격을 한 번 대신 맞아 줌", "instant": true, "act": 1, "han": 2},
+	"c_umbrella": {"name": "빗물 받기", "type": "ally", "from": "찢어진 우산", "desc": "내 주변 1칸 한 얼룩을 모두 지움", "instant": true, "act": 1, "han": 1},
+	"c_mirror":   {"name": "비춰 보기", "type": "ally", "from": "깨진 거울", "desc": "모르는 한 풀기 반응 하나를 알려 줌", "instant": true, "act": 1, "han": 1},
+	"c_fan":      {"name": "부채질", "type": "ally", "from": "불탄 부채", "desc": "바로 옆 귀신을 1칸 밀어냄, 피해 없음", "act": 1, "han": 1},
 }
 const ALLY_ORDER := ["c_doll", "c_umbrella", "c_mirror", "c_fan"]
 var CARDS := {}
@@ -122,6 +122,8 @@ var player_hp := 5
 var ghost_hp := 10.0
 var han_gauge := HAN_MAX
 var han_max := HAN_MAX
+var action_max := ACTION_PER_TURN   # 상점·이벤트로 늘어남
+var han_every := 2                    # 한 토큰이 몇 턴마다 생기는지
 var action_tokens := ACTION_PER_TURN
 var han_tokens := 3
 var items_left: Array = ITEMS.duplicate()
@@ -238,7 +240,7 @@ func _start_battle() -> void:
 	angry = false; shrink = false; rooted = false; resting = false
 	reflecting = false; vulnerable = false; blocking = false; boost = false; grappling = false
 	free_move = 1
-	action_tokens = ACTION_PER_TURN
+	action_tokens = action_max
 	pattern = 0
 	aim = -1
 	draw_pile.clear(); discard.clear(); hand.clear()
@@ -732,7 +734,9 @@ func needs_ghost(id: String) -> bool:
 func can_afford(id: String) -> bool:
 	if action_tokens < 1:
 		return false
-	if CARDS[id]["type"] == "attack" or id == "c_doll":
+	if CARDS[id]["type"] == "ally":
+		return action_tokens >= int(CARDS[id]["act"]) and han_tokens >= int(CARDS[id]["han"])
+	if CARDS[id]["type"] == "attack":
 		return han_tokens >= 1
 	return true
 
@@ -759,11 +763,12 @@ func _play_card(idx: int, h: Vector2i) -> void:
 			message = "팔괘 거울: 이번 턴 공격을 막고 되돌려요"
 		"c_doll":
 			action_tokens -= 1
-			han_tokens -= 1
+			han_tokens -= 2
 			blocking = true
 			message = "인형이 이번 턴 공격을 대신 맞아 줘요"
 		"c_umbrella":
 			action_tokens -= 1
+			han_tokens -= 1
 			var n := 0
 			for k in stains.keys():
 				if dist(k, player) <= 1:
@@ -780,6 +785,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 				used = false
 			else:
 				action_tokens -= 1
+				han_tokens -= 1
 				var pick: String = unknown.pick_random()
 				if not mugarok.has(g["name"]):
 					mugarok[g["name"]] = {}
@@ -795,6 +801,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 				return
 			if id == "c_fan":
 				action_tokens -= 1
+				han_tokens -= 1
 				var away: Vector2i = ghost + (ghost - player)
 				if away in cells and away != player:
 					ghost = away
@@ -843,8 +850,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 		battle_log.append("%d턴 나: %s%s → %s" % [turn, CARDS[id]["name"], where, message])
 	if used and mode == "battle" and idx < hand.size() and hand[idx] == id:
 		hand.remove_at(idx)
-		if CARDS[id]["type"] != "ally":
-			discard.append(id)
+		discard.append(id)
 
 func _pay_attack() -> void:
 	action_tokens -= 1
@@ -929,8 +935,8 @@ func _on_end_turn() -> void:
 		reflecting = false
 		grappling = false
 		free_move = 1
-		action_tokens = ACTION_PER_TURN
-		if turn % 2 == 0:
+		action_tokens = action_max
+		if turn % han_every == 0:
 			han_tokens += HAN_PER_TURN
 		turn += 1
 		# 남은 패는 전부 버리고 새로 뽑기
@@ -1073,7 +1079,7 @@ func _draw() -> void:
 	draw_string(f, Vector2(20, 30), "턴 %d   (지도 %d / %d층)" % [turn, cur_floor + 1, FLOORS], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 	draw_string(f, Vector2(20, 58), "내 체력 %d / 5" % player_hp, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
 	_draw_bar(Vector2(130, 49), 150, player_hp / 5.0, Color(0.9, 0.4, 0.4))
-	_draw_tokens(f, Vector2(20, 82), "행동 토큰", action_tokens, ACTION_PER_TURN, Color(0.4, 0.9, 0.5))
+	_draw_tokens(f, Vector2(20, 82), "행동 토큰", action_tokens, action_max, Color(0.4, 0.9, 0.5))
 	draw_string(f, Vector2(200, 88), "공짜 이동 %d" % free_move, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.9, 1.0))
 	_draw_tokens(f, Vector2(20, 106), "한 토큰", han_tokens, 0, Color(0.75, 0.5, 1.0))
 	draw_string(f, Vector2(20, 136), "덱 %d장 · 버린 카드 %d장" % [draw_pile.size(), discard.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
@@ -1281,7 +1287,7 @@ func _enter_node(fl: int, i: int) -> void:
 func _draw_map(f: Font) -> void:
 	draw_string(f, Vector2(30, 40), "지도 — 다음 갈 곳을 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
 	draw_string(f, Vector2(1120, 82), "버전 " + VERSION, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.6, 0.6))
-	draw_string(f, Vector2(30, 72), "체력 %d   한 토큰 %d   재료 %d   동료 %d   덱 최대 %d장" % [player_hp, han_tokens, materials, companions.size(), deck_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+	draw_string(f, Vector2(30, 72), "체력 %d   한 토큰 %d   재료 %d   동료 %d   덱 최대 %d장   행동 %d개/턴   한 %d턴마다" % [player_hp, han_tokens, materials, companions.size(), deck_max, action_max, han_every], HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 	draw_string(f, Vector2(30, 98), "운 물건: " + ", ".join(PackedStringArray(luck_objects)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
 	for fl in FLOORS - 1:
 		for i in map_nodes[fl].size():
@@ -1365,7 +1371,9 @@ func _shop_ui() -> void:
 	_btn("덱 최대 장수 +2 (재료 3)", Vector2(200, 470), Vector2(260, 46), _buy_deck, materials < 3 or deck_max >= 14)
 	_btn("카드 1장 버리기 (재료 1)", Vector2(500, 470), Vector2(260, 46), _shop_start_discard, materials < 1 or owned_total() <= 5)
 	_btn("새로 고침 (재료 1)", Vector2(800, 470), Vector2(260, 46), _shop_refresh, materials < 1)
-	_btn("나가기", Vector2(500, 560), Vector2(260, 50), _show_map)
+	_btn("행동 토큰 매 턴 +1 (재료 5, 한 번만)", Vector2(200, 530), Vector2(410, 46), _buy_action, materials < 5 or action_max > ACTION_PER_TURN)
+	_btn("한 토큰 매 턴 생기기 (재료 4, 한 번만)", Vector2(650, 530), Vector2(410, 46), _buy_han, materials < 4 or han_every <= 1)
+	_btn("나가기", Vector2(500, 600), Vector2(260, 50), _show_map)
 	queue_redraw()
 
 func _buy_card(id: String) -> void:
@@ -1379,6 +1387,18 @@ func _buy_deck() -> void:
 	materials -= 3
 	deck_max += 2
 	room_text = "덱 최대 장수가 %d장이 됐어요." % deck_max
+	_shop_ui()
+
+func _buy_action() -> void:
+	materials -= 5
+	action_max += 1
+	room_text = "이제 매 턴 행동 토큰을 %d개 받아요." % action_max
+	_shop_ui()
+
+func _buy_han() -> void:
+	materials -= 4
+	han_every = 1
+	room_text = "이제 한 토큰이 매 턴 1개씩 생겨요."
 	_shop_ui()
 
 func _shop_refresh() -> void:
@@ -1427,7 +1447,7 @@ func _rest_choice(c: String) -> void:
 	_show_map()
 
 # ---------- 이벤트 ----------
-const EVENTS := ["shrine", "omikuji", "mahjong", "chapel", "gut", "fox", "taoist", "exorcist"]
+const EVENTS := ["shrine", "omikuji", "mahjong", "chapel", "gut", "fox", "taoist", "exorcist", "mountain"]
 
 func _random_card(kind := "") -> String:
 	var pool := []
@@ -1470,6 +1490,10 @@ func _open_event() -> void:
 			room_title = "도사의 부적 가게"
 			room_text = "수염 긴 도사가 직접 쓴 부적을 팔고 있어요."
 			_room_buttons([["부적 카드 사기 (재료 1)", _event_choice.bind(1), materials < 1], ["금줄 카드 사기 (재료 2)", _event_choice.bind(2), materials < 2], ["그냥 지나간다", _show_map]])
+		"mountain":
+			room_title = "산신각의 시험"
+			room_text = "산신령이 시험을 내요. 대가를 치르면 힘을 하나 주겠대요."
+			_room_buttons([["체력 2를 바친다: 행동 토큰 매 턴 +1", _event_choice.bind(1), action_max > ACTION_PER_TURN or player_hp <= 2], ["재료를 모두 바친다: 한 토큰이 매 턴 생김", _event_choice.bind(2), han_every <= 1 or materials < 1], ["그냥 지나간다", _show_map]])
 		"exorcist":
 			room_title = "떠돌이 퇴마사"
 			room_text = "낡은 외투의 퇴마사가 카드 한 장을 다른 것으로 바꿔 주겠대요. 무엇이 나올지는 몰라요."
@@ -1534,6 +1558,15 @@ func _event_choice(c: int) -> void:
 			materials -= 1 if c == 1 else 2
 			owned[id] = int(owned.get(id, 0)) + 1
 			room_text = "%s 카드를 샀어요." % CARDS[id]["name"]
+		"mountain":
+			if c == 1:
+				player_hp -= 2
+				action_max += 1
+				room_text = "몸이 무겁지만 손이 빨라졌어요. 체력 -2, 행동 토큰 매 턴 %d개" % action_max
+			else:
+				materials = 0
+				han_every = 1
+				room_text = "재료를 모두 바쳤어요. 이제 한 토큰이 매 턴 생겨요."
 		"exorcist":
 			var mine := []
 			for k in owned:
@@ -1816,9 +1849,8 @@ func card_tip(id: String) -> String:
 	var lines := []
 	lines.append(c["name"])
 	if c["type"] == "ally":
-		lines.append("동료 카드 (%s) · 행동 토큰 1%s" % [c["from"], " + 한 토큰 1" if id == "c_doll" else ""])
+		lines.append("동료 카드 (%s) · 행동 토큰 %d + 한 토큰 %d" % [c["from"], int(c["act"]), int(c["han"])])
 		lines.append(c["desc"])
-		lines.append("한 번 쓰면 이번 싸움에서는 사라지고, 다음 싸움에 다시 들어와요.")
 		return "\n".join(PackedStringArray(lines))
 	if c["type"] == "attack":
 		lines.append("공격 카드 · %s · 행동 토큰 1 + 한 토큰 1" % c["kind"])
@@ -1928,7 +1960,7 @@ func _paint_cards(f: Font) -> void:
 		if attack:
 			sub = c["kind"]
 		elif ally:
-			sub = "동료 · 한 번만"
+			sub = "동료 · 행동%d 한%d" % [int(c["act"]), int(c["han"])]
 		else:
 			var k := known_react(c["method"])
 			sub = "%s · %s" % [c["method"], k if k != "?" else "반응 ?"]
@@ -1937,8 +1969,11 @@ func _paint_cards(f: Font) -> void:
 		# 비용 동그라미 (초록 = 행동, 보라 = 한)
 		var cx := r.position.x + r.size.x - 18
 		draw_circle(Vector2(cx, r.position.y + 28), 8, Color(0.4, 0.9, 0.5))
-		if attack or id == "c_doll" or (boost and c["type"] == "soothe"):
-			draw_circle(Vector2(cx, r.position.y + 50), 8, Color(0.75, 0.5, 1.0))
+		var han_cost := 1 if (attack or (boost and c["type"] == "soothe")) else 0
+		if ally:
+			han_cost = int(c["han"])
+		for hc in han_cost:
+			draw_circle(Vector2(cx - hc * 18, r.position.y + 50), 8, Color(0.75, 0.5, 1.0))
 		if game_over or not can_afford(id):
 			draw_rect(r, Color(0, 0, 0, 0.55))
 
