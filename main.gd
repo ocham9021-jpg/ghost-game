@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 바닥 그림"
+const VERSION := "12-22 세로 카드"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -269,6 +269,8 @@ var player_tex: Texture2D = null
 var info_on := ""                 # 눌러서 보는 정보: "ghost" / "minion" / ""
 var info_idx := -1
 var floor_tex: Texture2D = null   # 지금 싸움의 바닥 그림
+var floor_tex2: Texture2D = null  # 두 번째 바닥 (칸의 3할쯤 섞임)
+var floor_seed := 0
 var card_icons := {}              # 카드 그림 (res://art/cards/<id>.png)
 
 func _ready() -> void:
@@ -377,7 +379,9 @@ func _start_battle() -> void:
 	brush_lines.clear()
 	stains.clear()
 	fx_list.clear()
-	floor_tex = _floor_for_ghost()
+	floor_tex = _floor_for_ghost("")
+	floor_tex2 = _floor_for_ghost("_2")
+	floor_seed = randi() % 1000
 	ropes.clear()
 	angry = false; shrink = false; rooted = false; resting = false
 	reflecting = false; vulnerable = false; blocking = false; boost = false; grappling = false
@@ -963,7 +967,7 @@ func _pat_score(p: String) -> int:
 # 추적 공격: 내가 움직였으면 한 칸 따라옴
 # ================= 잡귀 (念) =================
 # 귀신마다 어울리는 바닥 (Gemini 그림), 우두머리는 사당 돌바닥
-func _floor_for_ghost() -> Texture2D:
+func _floor_for_ghost(suffix: String) -> Texture2D:
 	var nm: String = g["name"]
 	var key := "jar_yard"
 	if node_type == "boss":
@@ -980,7 +984,7 @@ func _floor_for_ghost() -> Texture2D:
 		key = "maru"
 	elif "가위" in nm:
 		key = "sewing"
-	var path := "res://art/floors/floor_%s.png" % key
+	var path := "res://art/floors/floor_%s%s.png" % [key, suffix]
 	if ResourceLoader.exists(path):
 		return load(path)
 	return null
@@ -1537,6 +1541,8 @@ func _build_battle_ui() -> void:
 		queue_redraw()
 		return
 	_clear_ui()
+	card_btns.clear()
+	hover_card = -1
 	for i in hand.size():
 		var id: String = hand[i]
 		var c: Dictionary = CARDS[id]
@@ -1548,7 +1554,7 @@ func _build_battle_ui() -> void:
 			line2 = "%s · 행동1%s · %s" % [c["method"], " 한1" if boost else "", ("%s 운%d%%" % [k, chance_for(id)]) if k != "?" else "반응 ?"]
 		else:
 			line2 = "%s · 행동1 한1" % KIND_LABEL.get(c["kind"], c["kind"])
-		var b := _btn("%s\n%s\n(꾹 누르면 설명)" % [c["name"], line2], Vector2(20 + i * 250, 588), Vector2(240, 78),
+		var b := _btn("%s\n%s\n(꾹 누르면 설명)" % [c["name"], line2], card_rect(i).position, CARD_SZ,
 			_on_card.bind(i), game_over or not can_afford(id))
 		b.toggle_mode = true
 		b.set_pressed_no_signal(aim == i)
@@ -1556,19 +1562,20 @@ func _build_battle_ui() -> void:
 		b.clip_text = true
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.custom_minimum_size = Vector2.ZERO
-		b.size = Vector2(240, 78)
+		b.size = CARD_SZ
 		b.gui_input.connect(_on_card_input.bind(i))
+		card_btns.append(b)
 		b.text = ""
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
 	_btn("막기\n(행동1 + 한1)", Vector2(1030, 588), Vector2(110, 78), _on_block,
 		game_over or blocking or action_tokens < 1 or han_tokens < 1)
 	_btn("턴 끝", Vector2(1150, 588), Vector2(110, 78), _on_end_turn, game_over)
-	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(20, 676), Vector2(240, 36), _on_pick,
+	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(20, 636), Vector2(280, 34), _on_pick,
 		game_over or items_left.size() < 2)
 	if game_over and not winning:
-		_btn("전투 기록 보기", Vector2(520, 676), Vector2(200, 36), _show_records)
-	var bb := _btn("한 풀기 +20% (한 토큰 1)", Vector2(270, 676), Vector2(240, 36), _on_boost, game_over or (han_tokens < 1 and not boost))
+		_btn("전투 기록 보기", Vector2(1030, 676), Vector2(230, 36), _show_records)
+	var bb := _btn("한 풀기 +20% (한 토큰 1)", Vector2(20, 676), Vector2(280, 34), _on_boost, game_over or (han_tokens < 1 and not boost))
 	bb.toggle_mode = true
 	bb.set_pressed_no_signal(boost)
 	queue_redraw()
@@ -1753,7 +1760,10 @@ func _draw() -> void:
 			var hc := hex_to_pixel(h)
 			for pt in pts:
 				uvs.append(Vector2((pt.x - hc.x) / (SIZE * sqrt(3.0)) + 0.5, (pt.y - hc.y) / (SIZE * 2.0) + 0.5))
-			draw_colored_polygon(pts, Color(0.72, 0.72, 0.72), uvs, floor_tex)
+			var ft := floor_tex
+			if floor_tex2 != null and posmod(h.x * 7 + h.y * 13 + h.x * h.y * 3 + floor_seed, 10) < 3:
+				ft = floor_tex2
+			draw_colored_polygon(pts, Color(0.72, 0.72, 0.72), uvs, ft)
 			if tint.a > 0:
 				draw_colored_polygon(pts, tint)
 		else:
@@ -2393,6 +2403,21 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	elif mode == "battle" and (blocking or reflecting or (not stains.is_empty() and _stain_fx() != "")):
 		queue_redraw()
+	if mode == "battle" and not card_btns.is_empty():
+		var mp := get_local_mouse_position()
+		var hv := -1
+		if hover_card >= 0 and hover_card < hand.size() and card_rect(hover_card).has_point(mp):
+			hv = hover_card
+		else:
+			for ci in hand.size():
+				if card_rect_at(ci, CARD_Y_LOW).has_point(mp):
+					hv = ci
+		if hv != hover_card:
+			hover_card = hv
+			for ci in card_btns.size():
+				if is_instance_valid(card_btns[ci]):
+					card_btns[ci].position = card_rect(ci).position
+			queue_redraw()
 	if hold_idx >= 0 and tip_idx < 0:
 		hold_time += delta
 		if hold_time >= HOLD_SEC:
@@ -2658,11 +2683,11 @@ func _draw_tip(f: Font) -> void:
 	if tip_idx < 0 or tip_idx >= hand.size():
 		return
 	var text := card_tip(hand[tip_idx])
-	var x := clampf(20 + tip_idx * 250, 20, 1280 - 520)
-	var r := Rect2(x, 400, 500, 180)
+	var x := clampf(card_rect(tip_idx).position.x - 180, 20, 1280 - 520)
+	var r := Rect2(x, 300, 500, 200)
 	draw_rect(r, Color(0.08, 0.08, 0.12, 0.95))
 	draw_rect(r, Color(0.7, 0.6, 1.0), false, 2.0)
-	draw_multiline_string(f, Vector2(x + 14, 428), text, HORIZONTAL_ALIGNMENT_LEFT, 472, 16, 8)
+	draw_multiline_string(f, Vector2(x + 14, 328), text, HORIZONTAL_ALIGNMENT_LEFT, 472, 16, 8)
 
 
 func _stain_penalty() -> void:
@@ -2725,54 +2750,103 @@ func _draw_player_shape(c: Vector2) -> void:
 
 
 # ================= 카드 그리기 =================
+# 세로 카드: 아래에 반쯤 숨어 있다가 마우스를 올리면 위로 올라옴
+const CARD_SZ := Vector2(136, 196)
+const CARD_Y_LOW := 598.0
+const CARD_Y_AIM := 560.0
+const CARD_Y_HOVER := 516.0
+var hover_card := -1
+var card_btns: Array = []
+
+func card_rect_at(i: int, y: float) -> Rect2:
+	var n := hand.size()
+	var gap := 10.0
+	var total := n * CARD_SZ.x + (n - 1) * gap
+	var x0 := 665.0 - total / 2.0
+	return Rect2(x0 + i * (CARD_SZ.x + gap), y, CARD_SZ.x, CARD_SZ.y)
+
+func card_rect(i: int) -> Rect2:
+	var y := CARD_Y_LOW
+	if aim == i:
+		y = CARD_Y_AIM
+	if hover_card == i:
+		y = CARD_Y_HOVER
+	return card_rect_at(i, y)
+
 func _paint_cards(f: Font) -> void:
 	if mode != "battle":
 		return
+	var order := []
 	for i in hand.size():
-		var id: String = hand[i]
-		var c: Dictionary = CARDS[id]
-		var r := Rect2(20 + i * 250, 588, 240, 78)
-		var attack: bool = c["type"] == "attack"
-		var ally: bool = c["type"] in ["ally", "skill"]
-		var strip := Color(0.95, 0.55, 0.2) if attack else (Color(0.3, 0.85, 0.65) if c["type"] == "ally" else (Color(0.45, 0.75, 1.0) if c["type"] == "skill" else Color(0.6, 0.45, 0.95)))
-		draw_rect(r, Color(0.96, 0.91, 0.77))            # 한지 바탕
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 8)), strip)
-		if aim == i:
-			draw_rect(r, Color(1, 0.75, 0.1), false, 4.0)
-		else:
-			draw_rect(r, Color(0.55, 0.42, 0.25), false, 2.0)
-		var ink := Color(0.18, 0.13, 0.18)
-		var tx := 12.0
-		if card_icons.has(id):
-			draw_texture_rect(card_icons[id], Rect2(r.position + Vector2(8, 14), Vector2(56, 56)), false)
-			tx = 72.0
-		draw_string(f, r.position + Vector2(tx, 36), c["name"], HORIZONTAL_ALIGNMENT_LEFT, 196 - tx, 19, ink)
-		var sub := ""
-		if attack:
-			sub = ""
-		elif ally:
-			sub = ("동료 · 행동%d 한%d" if c["type"] == "ally" else "기술 · 행동%d 한%d") % [int(c["act"]), int(c["han"])]
-		else:
-			var k := known_react(c["method"])
-			sub = "%s · %s" % [c["method"], k if k != "?" else "반응 ?"]
-		draw_string(f, r.position + Vector2(tx, 58), sub, HORIZONTAL_ALIGNMENT_LEFT, 196 - tx, 14, Color(0.35, 0.28, 0.25))
-		# 속성 표 (원·근·진)
-		if attack and KIND_LABEL.has(c["kind"]):
-			var br := Rect2(r.position + Vector2(tx, 46), Vector2(58, 20))
-			draw_rect(br, KIND_COLOR[c["kind"]])
-			draw_rect(br, ink, false, 1.0)
-			draw_string(f, br.position + Vector2(5, 15), KIND_LABEL[c["kind"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ink)
-		# 비용 동그라미 (초록 = 행동, 보라 = 한)
-		var cx := r.position.x + r.size.x - 18
-		for ac in int(c.get("act", 1)):
-			draw_circle(Vector2(cx - ac * 18, r.position.y + 28), 8, Color(0.4, 0.9, 0.5))
-		var han_cost := 1 if (attack or (boost and c["type"] == "soothe")) else 0
-		if c.has("han"):
-			han_cost = int(c["han"])
-		for hc in han_cost:
-			draw_circle(Vector2(cx - hc * 18, r.position.y + 50), 8, Color(0.75, 0.5, 1.0))
-		if game_over or not can_afford(id):
-			draw_rect(r, Color(0, 0, 0, 0.5))
+		if i != hover_card:
+			order.append(i)
+	if hover_card >= 0 and hover_card < hand.size():
+		order.append(hover_card)   # 올라온 카드는 맨 위에
+	for i in order:
+		_paint_one_card(f, i)
+
+func _paint_one_card(f: Font, i: int) -> void:
+	var id: String = hand[i]
+	var c: Dictionary = CARDS[id]
+	var r := card_rect(i)
+	var attack: bool = c["type"] == "attack"
+	var frame := Color(0.95, 0.55, 0.2) if attack else (Color(0.3, 0.85, 0.65) if c["type"] == "ally" else (Color(0.45, 0.75, 1.0) if c["type"] == "skill" else Color(0.6, 0.45, 0.95)))
+	var ink := Color(0.18, 0.13, 0.18)
+	# 테두리와 한지 바탕
+	draw_rect(r, frame.darkened(0.35))
+	var inner := r.grow(-5)
+	draw_rect(inner, Color(0.96, 0.91, 0.77))
+	# 그림 칸
+	var art := Rect2(inner.position + Vector2(6, 8), Vector2(inner.size.x - 12, 84))
+	draw_rect(art, Color(0.2, 0.17, 0.22))
+	if card_icons.has(id):
+		var isz := 76.0
+		draw_texture_rect(card_icons[id], Rect2(art.get_center() - Vector2(isz, isz) / 2.0, Vector2(isz, isz)), false)
+	else:
+		draw_string(f, art.position + Vector2(0, 58), String(c["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, art.size.x, 40, frame.lightened(0.2))
+	draw_rect(art, frame.darkened(0.2), false, 2.0)
+	# 이름 띠
+	var nb := Rect2(inner.position.x, art.end.y + 4, inner.size.x, 22)
+	draw_rect(nb, frame)
+	draw_string(f, nb.position + Vector2(0, 17), c["name"], HORIZONTAL_ALIGNMENT_CENTER, nb.size.x, 15 if String(c["name"]).length() <= 6 else 13, ink)
+	# 속성 / 종류 표
+	var tag := ""
+	var tag_col := Color(0.85, 0.8, 0.7)
+	if attack and KIND_LABEL.has(c["kind"]):
+		tag = KIND_LABEL[c["kind"]]
+		tag_col = KIND_COLOR[c["kind"]]
+	elif c["type"] == "soothe":
+		var k := known_react(c["method"])
+		tag = "%s %s" % [c["method"], k if k != "?" else "?"]
+	elif c["type"] == "ally":
+		tag = "동료"
+	else:
+		tag = "기술"
+	var tw := f.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12
+	var tr := Rect2(nb.get_center().x - tw / 2.0, nb.end.y + 3, tw, 17)
+	draw_rect(tr, tag_col)
+	draw_rect(tr, ink, false, 1.0)
+	draw_string(f, tr.position + Vector2(6, 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+	# 설명
+	draw_multiline_string(f, Vector2(inner.position.x + 5, tr.end.y + 15), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 10, 12, 3, Color(0.28, 0.22, 0.2))
+	# 왼쪽 위 비용 (초록 = 행동, 보라 = 한)
+	var act_cost := int(c.get("act", 1))
+	var han_cost := 1 if (attack or (boost and c["type"] == "soothe")) else 0
+	if c.has("han"):
+		han_cost = int(c["han"])
+	var cc := r.position + Vector2(4, 4)
+	draw_circle(cc, 15, ink)
+	draw_circle(cc, 13, Color(0.35, 0.85, 0.45))
+	draw_string(f, cc + Vector2(-13, 7), str(act_cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, ink)
+	if han_cost > 0:
+		var hc := cc + Vector2(0, 30)
+		draw_circle(hc, 15, ink)
+		draw_circle(hc, 13, Color(0.72, 0.48, 1.0))
+		draw_string(f, hc + Vector2(-13, 7), str(han_cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color(1, 1, 1))
+	if aim == i:
+		draw_rect(r, Color(1, 0.8, 0.1), false, 4.0)
+	if game_over or not can_afford(id):
+		draw_rect(r, Color(0, 0, 0, 0.5))
 
 
 # 귀신이나 잡귀를 눌렀을 때 옆에 뜨는 작은 정보 창
