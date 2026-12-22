@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 세로 카드"
+const VERSION := "12-22 표식 그림"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -271,12 +271,30 @@ var info_idx := -1
 var floor_tex: Texture2D = null   # 지금 싸움의 바닥 그림
 var floor_tex2: Texture2D = null  # 두 번째 바닥 (칸의 3할쯤 섞임)
 var floor_seed := 0
+var marks := {}                   # 표식 그림 (Gemini)
+
+# 칸 위에 표식 그림 하나 얹기 (그림이 없으면 false)
+func _mark(name: String, c: Vector2, sz: float, a := 1.0, rot := 0.0) -> bool:
+	if not marks.has(name):
+		return false
+	var t: Texture2D = marks[name]
+	if rot != 0.0:
+		draw_set_transform(c, rot, Vector2.ONE)
+		draw_texture_rect(t, Rect2(Vector2(-sz, -sz) / 2.0, Vector2(sz, sz)), false, Color(1, 1, 1, a))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		draw_texture_rect(t, Rect2(c - Vector2(sz, sz) / 2.0, Vector2(sz, sz)), false, Color(1, 1, 1, a))
+	return true
 var card_icons := {}              # 카드 그림 (res://art/cards/<id>.png)
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 픽셀 그림이 번지지 않게
 	if ResourceLoader.exists("res://art/player.png"):
 		player_tex = load("res://art/player.png")
+	for mk in ["mark_danger", "mark_charge", "mark_chase", "mark_arrow", "mark_move", "item_stain", "item_talisman", "item_rope"]:
+		var mp := "res://art/marks/%s.png" % mk
+		if ResourceLoader.exists(mp):
+			marks[mk] = load(mp)
 	for cid in CARD_ORDER + ALLY_ORDER + GHOST_CARD_ORDER:
 		var ip := "res://art/cards/%s.png" % cid
 		if ResourceLoader.exists(ip):
@@ -1737,23 +1755,38 @@ func _draw() -> void:
 		return
 	var aim_id: String = hand[aim] if aim >= 0 and aim < hand.size() else ""
 	var aim_col := Color(1.0, 0.6, 0.25)
-	if aim_id != "" and CARDS[aim_id]["type"] == "ally":
+	if aim_id != "" and CARDS[aim_id]["type"] == "attack" and KIND_COLOR.has(CARDS[aim_id].get("kind", "")):
+		aim_col = KIND_COLOR[CARDS[aim_id]["kind"]]
+	elif aim_id != "" and CARDS[aim_id]["type"] == "ally":
 		aim_col = Color(0.3, 0.85, 0.65)
 	elif aim_id != "" and CARDS[aim_id]["type"] == "soothe":
 		aim_col = Color(0.75, 0.55, 1.0)
+	var sweep_rot := 0.0
+	if not sweep_next.is_empty() and not danger.is_empty():
+		var a := Vector2.ZERO
+		var b := Vector2.ZERO
+		for sh in sweep_next:
+			a += hex_to_pixel(sh)
+		for dh in danger:
+			b += hex_to_pixel(dh)
+		sweep_rot = (a / sweep_next.size() - b / danger.size()).angle()
 	for h in cells:
 		var pts := hex_points(h)
 		var fill := Color(0.16, 0.18, 0.22)
 		var tint := Color(0, 0, 0, 0)
+		var mk := ""
 		if h in charge_warn and not (h in danger):
 			fill = Color(0.5, 0.42, 0.1)
-			tint = Color(0.95, 0.8, 0.15, 0.5)
+			tint = Color(0.95, 0.8, 0.15, 0.35)
+			mk = "mark_charge"
 		if h in danger:
 			fill = Color(0.55, 0.15, 0.15)
-			tint = Color(0.85, 0.1, 0.1, 0.55)
+			tint = Color(0.85, 0.1, 0.1, 0.38)
+			mk = "mark_danger"
 			if chase_on and dist(h, chase_center) <= ((1 if angry else 0) if chase_followed else (2 if angry else 1)):
 				fill = Color(0.6, 0.3, 0.1)
-				tint = Color(0.95, 0.45, 0.1, 0.55)
+				tint = Color(0.95, 0.45, 0.1, 0.38)
+				mk = "mark_chase"
 		if floor_tex != null:
 			# 칸마다 바닥 그림 한 장을 육각형으로 오려서 씌우고, 공격 칸은 색을 덮음
 			var uvs := PackedVector2Array()
@@ -1768,7 +1801,9 @@ func _draw() -> void:
 				draw_colored_polygon(pts, tint)
 		else:
 			draw_colored_polygon(pts, fill)
-		if stains.has(h) and _stain_fx() == "":
+		if stains.has(h) and _stain_fx() == "" and _mark("item_stain", hex_to_pixel(h), SIZE * 1.1, 0.9):
+			pass
+		elif stains.has(h) and _stain_fx() == "":
 			var sc := hex_to_pixel(h)
 			draw_circle(sc + Vector2(-6, 4), 11, Color(0.55, 0.25, 0.75, 0.75))
 			draw_circle(sc + Vector2(7, -3), 8, Color(0.55, 0.25, 0.75, 0.75))
@@ -1778,15 +1813,20 @@ func _draw() -> void:
 		draw_polyline(edge, Color(0.4, 0.45, 0.55), 2.0)
 		var inner := hex_points(h, 7.0)
 		inner.append(inner[0])
+		if mk != "":
+			_mark(mk, hex_to_pixel(h), SIZE * 0.95, 0.85)
 		if h in sweep_next:
 			draw_polyline(inner, Color(1.0, 0.6, 0.2, 0.8), 2.0)
+			_mark("mark_arrow", hex_to_pixel(h), SIZE * 0.8, 0.8, sweep_rot)
 		if aim_id != "" and card_range(aim_id, h):
 			draw_colored_polygon(hex_points(h, 7.0), Color(aim_col.r, aim_col.g, aim_col.b, 0.25))
 			draw_polyline(inner, aim_col, 4.0)
 		elif aim_id == "" and dist(h, player) == 1 and can_move() and h != ghost and not game_over:
 			draw_polyline(inner, Color(0.3, 0.95, 0.5), 4.0)
+			_mark("mark_move", hex_to_pixel(h), SIZE * 0.45, 0.7)
 		if ropes.has(h):
-			draw_polyline(inner, Color(0.95, 0.95, 0.8), 2.0)
+			if not _mark("item_rope", hex_to_pixel(h), SIZE * 1.1):
+				draw_polyline(inner, Color(0.95, 0.95, 0.8), 2.0)
 			draw_string(f, hex_to_pixel(h) + Vector2(-6, 6), str(ropes[h]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
 	var sfx := _stain_fx()
 	if sfx != "":
@@ -1808,6 +1848,8 @@ func _draw() -> void:
 		draw_arc(mc, 13, 0, TAU, 24, Color(1, 0.85, 0.4), 2.0)
 	for t in talismans:
 		var tc := hex_to_pixel(t)
+		if _mark("item_talisman", tc, SIZE * 1.0):
+			continue
 		draw_rect(Rect2(tc - Vector2(7, 12), Vector2(14, 24)), Color(0.95, 0.9, 0.6))
 		draw_line(tc + Vector2(0, -8), tc + Vector2(0, 8), Color(0.8, 0.1, 0.1), 2.0)
 	var gp := hex_to_pixel(ghost)
