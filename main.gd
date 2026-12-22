@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 큰 나무"
+const VERSION := "12-22 새 나무"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1104,7 +1104,7 @@ func _draw_obstacles() -> void:
 		if obstacle_tex.has(ob["kind"]):
 			var t: Texture2D = obstacle_tex[ob["kind"]]
 			var ts := t.get_size()
-			var big := 1.8 if ob["kind"] == "tree" else 1.0
+			var big := 1.5 if ob["kind"] == "tree" else 1.0
 			var ww := w * big
 			var h := ww * ts.y / ts.x
 			if h > SIZE * 3.0 * big:
