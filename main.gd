@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 겹친 표식"
+const VERSION := "12-22 우산 귀신"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1992,7 +1992,7 @@ func _draw() -> void:
 	var gp := hex_to_pixel(ghost)
 	if not winning or fx_clock - win_start < 0.3:
 		_draw_ghost_shape(gp, g["grade"], node_type == "boss")
-	draw_string(f, gp + Vector2(-10, -26), g["grade"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.5, 0.5))
+	# 등급은 오른쪽 위 체력 바 이름 옆에만 보여 줌 (【縛】 이름)
 	var short := PAT_NAME
 	var sl := []
 	for pn in cur_pattern.split("+"):
@@ -2604,6 +2604,8 @@ func _process(delta: float) -> void:
 			tip_idx = hold_idx
 			suppress_click = true
 			queue_redraw()
+	if mode == "battle" and not game_over:
+		queue_redraw()   # 귀신 그림이 둥둥 떠 있게
 	if floats.is_empty():
 		return
 	for fl in floats:
@@ -2887,7 +2889,35 @@ func _stain_penalty() -> void:
 # ================= 모양 그리기 =================
 const GRADE_COLORS := {"念": Color(0.75, 0.75, 0.78), "縛": Color(0.85, 0.9, 1.0), "怨": Color(1.0, 0.78, 0.78), "惡": Color(0.85, 0.5, 0.5), "神": Color(1.0, 0.9, 0.5)}
 
+# 귀신 그림 (Gemini). 이름에 들어간 말로 찾음
+const GHOST_ART := [["우산", "umbrella"], ["인형", "doll"], ["부채", "fan"], ["항아리", "jar"], ["가위", "scissors"], ["거울", "mirror"]]
+var ghost_tex_cache := {}
+
+func _ghost_tex(boss: bool) -> Texture2D:
+	var key := ""
+	for pair in GHOST_ART:
+		if pair[0] in String(g["name"]):
+			key = pair[1]
+			break
+	if boss and key == "mirror":
+		key = "mirror_boss"
+	if key == "":
+		return null
+	if not ghost_tex_cache.has(key):
+		var path := "res://art/ghosts/%s.png" % key
+		ghost_tex_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return ghost_tex_cache[key]
+
 func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
+	var gt := _ghost_tex(boss)
+	if gt != null:
+		# 주인공과 같은 크기 비율, 우두머리는 1.25배, 둥둥 떠 있게 살짝 위아래로
+		var k := SIZE / 36.0 * 1.5 * (1.25 if boss else 1.0)
+		var sz := gt.get_size() * k
+		var bob := sin(fx_clock * 2.2) * 2.0
+		var foot := c + Vector2(0, 14 * SIZE / 36.0 + bob)
+		draw_texture_rect(gt, Rect2(foot - Vector2(sz.x / 2.0, sz.y), sz), false)
+		return
 	var col: Color = GRADE_COLORS.get(grade, Color(0.85, 0.85, 0.95))
 	if boss:
 		col = Color(1.0, 0.55, 0.55)
