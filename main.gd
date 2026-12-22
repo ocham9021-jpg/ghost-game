@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 새 귀신과 잡귀"
+const VERSION := "12-22 닿음·효과 뺌"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -40,7 +40,7 @@ const BASE_CARDS := {
 	"pat":      {"name": "팥 뿌리기", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 1, 한 턴 못 움직임"},
 	"water":    {"name": "성수", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 2, 귀신 주변 한 얼룩 지움"},
 	"arrow":    {"name": "하마야 화살", "type": "attack", "kind": "던지기", "desc": "한 줄 4칸까지, 피해 2"},
-	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 3, 이번 턴 닿아도 안 다침", "grapple": true},
+	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 3"},
 	"bell":     {"name": "방울", "type": "attack", "kind": "들고 쓰기", "desc": "주변 6칸, 피해 1, 밀어냄", "instant": true},
 	"mirror":   {"name": "팔괘 거울", "type": "attack", "kind": "들고 쓰기", "desc": "이번 턴 막고 되돌림", "instant": true},
 	"silver":   {"name": "은 단검", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 1, 다음 피해 1.5배"},
@@ -225,6 +225,7 @@ const FX := {
 var fx_tex := {}
 var fx_list: Array = []          # {id, pos, t, sc, speed, rot, flip, life, any}
 var fx_clock := 0.0
+const USE_FX := false            # 그림 효과(pixelfx) 켜기/끄기. 지금은 꺼 둠 (도형 그림과 안 어울려서)
 var fan_from := Vector2i.ZERO      # 부채꼴 공격을 정한 자리
 var fan_dir := Vector2i.ZERO
 var log_lines: Array = []        # 최근 일 기록
@@ -1075,7 +1076,8 @@ func _ghost_turn() -> void:
 			if "거울" in str(g["name"]):
 				# 거울 귀신: 유리가 와장창 깨지는 느낌 (얼음 상자가 보이는 앞부분은 건너뜀)
 				_fx("shatter", hex_to_pixel(player) + Vector2(0, 14), 1.6, 1.3, 0.0, hex_to_pixel(ghost).x > hex_to_pixel(player).x)
-				fx_list[-1]["t"] = 0.62
+				if not fx_list.is_empty():
+					fx_list[-1]["t"] = 0.62
 			elif node_type == "elite":
 				_fx("hands", hex_to_pixel(player) + Vector2(0, 16), 1.36)
 			elif node_type == "boss":
@@ -1087,13 +1089,6 @@ func _ghost_turn() -> void:
 				if mode != "battle" or game_over:
 					battle_log.append(atk_line + " → " + message)
 					return
-	elif dist(player, ghost) == 1 and grappling:
-		message = "몸싸움 중이라 귀신에게 닿아도 버텼어요"
-	elif dist(player, ghost) == 1 and not blocking and not reflecting:
-		player_hp -= 1
-		_float("-1 닿음", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
-		_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
-		message = "공격은 피했지만 귀신 몸에 닿았어요... 체력 -1"
 	elif was_in_danger and danger.size() > 0 and not chase_on:
 		next_turn_han += 1
 		message = "붉은 칸에서 빠져나와 피했어요! 다음 턴 한 토큰 +1"
@@ -1757,9 +1752,8 @@ func _draw() -> void:
 	_draw_player_shape(p)
 	if blocking or reflecting:
 		draw_arc(p, 21, 0, TAU, 32, Color(0.5, 0.8, 1.0), 3.0)
-		_draw_fx_at("shield", p + Vector2(0, 22), fx_clock, 1.3)
-	if grappling:
-		draw_arc(p, 25, 0, TAU, 32, Color(1.0, 0.6, 0.25), 2.0)
+		if USE_FX:
+			_draw_fx_at("shield", p + Vector2(0, 22), fx_clock, 1.3)
 	_draw_fx_list(true)
 	# 왼쪽 정보
 	draw_string(f, Vector2(20, 30), "턴 %d   (지도 %d / %d층)" % [turn, cur_floor + 1, FLOORS], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
@@ -1819,7 +1813,6 @@ func _draw() -> void:
 	for pt in g["patterns"]:
 		cycle.append(PAT_NAME.get(pt, pt))
 	ry = _wrap(f, x, ry, W, "공격 패턴 %d개: " % cycle.size() + " · ".join(PackedStringArray(cycle)) + " · 한 턴에 %d칸 이동" % int(g["speed"]), 14, Color(0.85, 0.85, 0.85))
-	ry = _wrap(f, x, ry, W, "바로 옆이면 닿아서 체력 -1 (복숭아나무 쓴 턴은 괜찮음)", 14, Color(0.85, 0.85, 0.85))
 	if int(g.get("stain", 0)) > 0:
 		ry = _wrap(f, x, ry, W, "남김: 지나간 자리에 한 얼룩, %d턴 동안 (밟으면 한 토큰 -1)" % int(g["stain"]), 14, Color(0.8, 0.55, 1.0))
 	if g["reflect"]:
@@ -2317,6 +2310,8 @@ func _float(text: String, at: Vector2, col: Color) -> void:
 	floats.append({"text": text, "pos": at, "color": col, "t": 0.0})
 
 func _fx(id: String, at: Vector2, sc := 1.0, speed := 1.0, rot := 0.0, flip := false, life := -1.0, any := false) -> void:
+	if not USE_FX:
+		return
 	fx_list.append({"id": id, "pos": at, "t": 0.0, "sc": sc, "speed": speed, "rot": rot, "flip": flip, "life": life, "any": any})
 
 func _fx_toward(id: String, from: Vector2, to: Vector2, sc := 1.0) -> void:
@@ -2368,6 +2363,8 @@ func _draw_fx_list(battle: bool) -> void:
 			_draw_fx_at(e["id"], e["pos"], float(e["t"]), float(e["sc"]), float(e["rot"]), bool(e["flip"]), al)
 
 func _stain_fx() -> String:
+	if not USE_FX:
+		return ""
 	var nm: String = g.get("name", "")
 	if "우산" in nm or "항아리" in nm:
 		return "rain"
