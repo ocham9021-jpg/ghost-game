@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 장애물 규칙"
+const VERSION := "12-22 겹치면 반투명"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1126,7 +1126,8 @@ func _draw_obstacles() -> void:
 			for h in fp:
 				if hex_to_pixel(h) == p:
 					on_ob = true
-			if not on_ob and r.has_point(p) and p.y < bottom.y - SIZE * 0.3:
+			# 옆에 붙어 있어도 그림이 겹치면 반투명 (주인공·귀신 그림 폭만큼 넓게 봄)
+			if not on_ob and r.grow_individual(SIZE * 0.6, SIZE * 0.6, SIZE * 0.6, 0).has_point(p) and p.y < bottom.y - SIZE * 0.1:
 				a = 0.45
 		if obstacle_tex.has(ob["kind"]):
 			draw_texture_rect(obstacle_tex[ob["kind"]], r, false, Color(1, 1, 1, a))
