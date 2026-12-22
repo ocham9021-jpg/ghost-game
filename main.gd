@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 닿음·효과 뺌"
+const VERSION := "12-22 주인공 그림"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -263,7 +263,12 @@ var reward_text := ""
 var winning := false             # 이긴 뒤 잠깐 화면에 머무는 중
 var win_start := 0.0
 
+var player_tex: Texture2D = null
+
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 픽셀 그림이 번지지 않게
+	if ResourceLoader.exists("res://art/player.png"):
+		player_tex = load("res://art/player.png")
 	CARDS = BASE_CARDS.duplicate(true)
 	CARDS.merge(ALLY_CARDS.duplicate(true))
 	CARDS.merge(GHOST_CARDS.duplicate(true))
@@ -2694,6 +2699,11 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 	draw_circle(c + Vector2(5, -4) * sc, 2.5 * sc, Color(0.1, 0.1, 0.15))
 
 func _draw_player_shape(c: Vector2) -> void:
+	# Gemini가 그린 주인공 그림이 있으면 1.5배로, 칸 가운데보다 살짝 아래에
+	if player_tex != null:
+		var sz := player_tex.get_size() * 1.5
+		draw_texture_rect(player_tex, Rect2(c - sz / 2.0 + Vector2(0, 6), sz), false)
+		return
 	# 몸 (도포)
 	var body := PackedVector2Array([c + Vector2(-9, 14), c + Vector2(9, 14), c + Vector2(6, -2), c + Vector2(-6, -2)])
 	draw_colored_polygon(body, Color(0.95, 0.85, 0.4))
