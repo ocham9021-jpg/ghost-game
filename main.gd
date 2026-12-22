@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-21 부채질"
+const VERSION := "12-22 범위 줄임 고침"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -835,7 +835,8 @@ func _pat_score(p: String) -> int:
 
 # 추적 공격: 내가 움직였으면 한 칸 따라옴
 func _update_chase() -> void:
-	if not chase_on or player in danger:
+	# 범위가 줄어든 턴에는 따라오지 않음 (사라진 칸은 정말 안전)
+	if not chase_on or shrink or player in danger:
 		return
 	var old := _chase_area()
 	var best := chase_center
