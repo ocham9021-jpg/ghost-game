@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 원근진·정보창"
+const VERSION := "12-22 바닥 그림"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -268,6 +268,7 @@ var win_start := 0.0
 var player_tex: Texture2D = null
 var info_on := ""                 # 눌러서 보는 정보: "ghost" / "minion" / ""
 var info_idx := -1
+var floor_tex: Texture2D = null   # 지금 싸움의 바닥 그림
 var card_icons := {}              # 카드 그림 (res://art/cards/<id>.png)
 
 func _ready() -> void:
@@ -376,6 +377,7 @@ func _start_battle() -> void:
 	brush_lines.clear()
 	stains.clear()
 	fx_list.clear()
+	floor_tex = _floor_for_ghost()
 	ropes.clear()
 	angry = false; shrink = false; rooted = false; resting = false
 	reflecting = false; vulnerable = false; blocking = false; boost = false; grappling = false
@@ -960,6 +962,29 @@ func _pat_score(p: String) -> int:
 
 # 추적 공격: 내가 움직였으면 한 칸 따라옴
 # ================= 잡귀 (念) =================
+# 귀신마다 어울리는 바닥 (Gemini 그림), 우두머리는 사당 돌바닥
+func _floor_for_ghost() -> Texture2D:
+	var nm: String = g["name"]
+	var key := "jar_yard"
+	if node_type == "boss":
+		key = "shrine_stone"
+	elif "우산" in nm:
+		key = "rain_yard"
+	elif "인형" in nm:
+		key = "attic"
+	elif "부채" in nm:
+		key = "scorched"
+	elif "항아리" in nm:
+		key = "jar_yard"
+	elif "거울" in nm:
+		key = "maru"
+	elif "가위" in nm:
+		key = "sewing"
+	var path := "res://art/floors/floor_%s.png" % key
+	if ResourceLoader.exists(path):
+		return load(path)
+	return null
+
 func _spawn_minions() -> void:
 	minions.clear()
 	var n := randi_range(0, 2) if node_type == "ghost" else 2
@@ -1712,13 +1737,27 @@ func _draw() -> void:
 	for h in cells:
 		var pts := hex_points(h)
 		var fill := Color(0.16, 0.18, 0.22)
+		var tint := Color(0, 0, 0, 0)
 		if h in charge_warn and not (h in danger):
 			fill = Color(0.5, 0.42, 0.1)
+			tint = Color(0.95, 0.8, 0.15, 0.5)
 		if h in danger:
 			fill = Color(0.55, 0.15, 0.15)
+			tint = Color(0.85, 0.1, 0.1, 0.55)
 			if chase_on and dist(h, chase_center) <= ((1 if angry else 0) if chase_followed else (2 if angry else 1)):
 				fill = Color(0.6, 0.3, 0.1)
-		draw_colored_polygon(pts, fill)
+				tint = Color(0.95, 0.45, 0.1, 0.55)
+		if floor_tex != null:
+			# 칸마다 바닥 그림 한 장을 육각형으로 오려서 씌우고, 공격 칸은 색을 덮음
+			var uvs := PackedVector2Array()
+			var hc := hex_to_pixel(h)
+			for pt in pts:
+				uvs.append(Vector2((pt.x - hc.x) / (SIZE * sqrt(3.0)) + 0.5, (pt.y - hc.y) / (SIZE * 2.0) + 0.5))
+			draw_colored_polygon(pts, Color(0.72, 0.72, 0.72), uvs, floor_tex)
+			if tint.a > 0:
+				draw_colored_polygon(pts, tint)
+		else:
+			draw_colored_polygon(pts, fill)
 		if stains.has(h) and _stain_fx() == "":
 			var sc := hex_to_pixel(h)
 			draw_circle(sc + Vector2(-6, 4), 11, Color(0.55, 0.25, 0.75, 0.75))
