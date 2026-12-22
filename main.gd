@@ -29,23 +29,23 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 큰 판"
+const VERSION := "12-22 원근진·정보창"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
 # ---------- 카드 ----------
 # type: attack / soothe, kind: 공격 속성, method: 한 풀기 방법
 const BASE_CARDS := {
-	"salt":     {"name": "소금", "type": "attack", "kind": "던지기", "desc": "2~3칸, 피해 2"},
-	"pat":      {"name": "팥 뿌리기", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 1, 한 턴 못 움직임"},
-	"water":    {"name": "성수", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 2, 귀신 주변 한 얼룩 지움"},
-	"arrow":    {"name": "하마야 화살", "type": "attack", "kind": "던지기", "desc": "한 줄 4칸까지, 피해 2"},
-	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 3"},
-	"bell":     {"name": "방울", "type": "attack", "kind": "들고 쓰기", "desc": "주변 6칸, 피해 1, 밀어냄", "instant": true},
-	"mirror":   {"name": "팔괘 거울", "type": "attack", "kind": "들고 쓰기", "desc": "이번 턴 막고 되돌림", "instant": true},
-	"silver":   {"name": "은 단검", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆, 피해 1, 다음 피해 1.5배"},
-	"talisman": {"name": "부적", "type": "attack", "kind": "놓아두기", "desc": "2칸 안에 놓음, 밟으면 피해 2 (최대 2장)"},
-	"rope":     {"name": "금줄", "type": "attack", "kind": "놓아두기", "desc": "2칸 안, 3턴 동안 못 지나감"},
+	"salt":     {"name": "소금", "type": "attack", "kind": "원", "desc": "2~3칸, 피해 2"},
+	"pat":      {"name": "팥 뿌리기", "type": "attack", "kind": "원", "desc": "2칸 안, 피해 1, 한 턴 못 움직임"},
+	"water":    {"name": "성수", "type": "attack", "kind": "원", "desc": "2칸 안, 피해 2, 귀신 주변 한 얼룩 지움"},
+	"arrow":    {"name": "하마야 화살", "type": "attack", "kind": "원", "desc": "한 줄 4칸까지, 피해 2"},
+	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "근", "desc": "바로 옆, 피해 3"},
+	"bell":     {"name": "방울", "type": "attack", "kind": "근", "desc": "주변 6칸, 피해 1, 밀어냄", "instant": true},
+	"mirror":   {"name": "팔괘 거울", "type": "attack", "kind": "근", "desc": "이번 턴 막고 되돌림", "instant": true},
+	"silver":   {"name": "은 단검", "type": "attack", "kind": "근", "desc": "바로 옆, 피해 1, 다음 피해 1.5배"},
+	"talisman": {"name": "부적", "type": "attack", "kind": "진", "desc": "2칸 안에 놓음, 밟으면 피해 2 (최대 2장)"},
+	"rope":     {"name": "금줄", "type": "attack", "kind": "진", "desc": "2칸 안, 3턴 동안 못 지나감"},
 	"incense":  {"name": "향로", "type": "soothe", "method": "달래기", "desc": "3칸 안, 슬픔이면 +20%"},
 	"lullaby":  {"name": "자장가", "type": "soothe", "method": "달래기", "desc": "2칸 안, 모든 귀신 +10%"},
 	"soulbell": {"name": "넋 부르는 방울", "type": "soothe", "method": "사연 묻기", "desc": "2칸 안, 억울이면 공격 범위 줄임"},
@@ -63,21 +63,23 @@ const ALLY_CARDS := {
 const ALLY_ORDER := ["c_doll", "c_umbrella", "c_mirror", "c_fan"]
 # 귀신 능력 카드 (라오루식: 귀신이 쓰는 패턴·특징을 카드로, 한을 풀면 3장 중 1장)
 const GHOST_CARDS := {
-	"g_sweep":   {"name": "주변 휩쓸기", "type": "attack", "kind": "들고 쓰기", "desc": "바로 옆 귀신, 피해 1.5", "act": 1, "han": 1, "pat": "ring"},
-	"g_thrust":  {"name": "찌르기", "type": "attack", "kind": "던지기", "desc": "한 줄 3칸 안, 피해 2", "act": 1, "han": 2, "pat": "line"},
-	"g_fork":    {"name": "두 갈래", "type": "attack", "kind": "던지기", "desc": "겨눈 줄과 반대쪽 줄 3칸씩, 그 안의 귀신·잡귀 모두 피해 1.5", "act": 1, "han": 2, "pat": "double"},
+	"g_sweep":   {"name": "주변 휩쓸기", "type": "attack", "kind": "근", "desc": "바로 옆 귀신, 피해 1.5", "act": 1, "han": 1, "pat": "ring"},
+	"g_thrust":  {"name": "찌르기", "type": "attack", "kind": "원", "desc": "한 줄 3칸 안, 피해 2", "act": 1, "han": 2, "pat": "line"},
+	"g_fork":    {"name": "두 갈래", "type": "attack", "kind": "원", "desc": "겨눈 줄과 반대쪽 줄 3칸씩, 그 안의 귀신·잡귀 모두 피해 1.5", "act": 1, "han": 2, "pat": "double"},
 	"g_follow":  {"name": "따라붙기", "type": "skill", "desc": "3칸 안, 귀신 바로 옆 빈칸으로 이동, 다음 공격 피해 +1", "act": 1, "han": 1, "pat": "chase"},
-	"g_flame":   {"name": "불길 부채", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 1.5 (바로 옆이면 2)", "act": 1, "han": 2, "pat": "fan"},
-	"g_rain":    {"name": "빗방울", "type": "attack", "kind": "던지기", "desc": "2칸 안, 피해 1을 두 번", "act": 1, "han": 2, "pat": "drop"},
-	"g_star":    {"name": "별 찌르기", "type": "attack", "kind": "던지기", "desc": "딱 2칸 떨어진 귀신만, 피해 2.5", "act": 2, "han": 2, "pat": "star"},
-	"g_far":     {"name": "바깥 고리", "type": "attack", "kind": "놓아두기", "desc": "딱 2칸 떨어진 귀신, 피해 1.5, 1칸 밀어냄", "act": 1, "han": 2, "pat": "far"},
-	"g_stain":   {"name": "얼룩 심기", "type": "attack", "kind": "놓아두기", "desc": "2칸 안 빈칸에 내 얼룩, 귀신이 지나가면 피해 1.5 (최대 2개)", "act": 1, "han": 2, "trait": "stain"},
+	"g_flame":   {"name": "불길 부채", "type": "attack", "kind": "원", "desc": "2칸 안, 피해 1.5 (바로 옆이면 2)", "act": 1, "han": 2, "pat": "fan"},
+	"g_rain":    {"name": "빗방울", "type": "attack", "kind": "원", "desc": "2칸 안, 피해 1을 두 번", "act": 1, "han": 2, "pat": "drop"},
+	"g_star":    {"name": "별 찌르기", "type": "attack", "kind": "원", "desc": "딱 2칸 떨어진 귀신만, 피해 2.5", "act": 2, "han": 2, "pat": "star"},
+	"g_far":     {"name": "바깥 고리", "type": "attack", "kind": "진", "desc": "딱 2칸 떨어진 귀신, 피해 1.5, 1칸 밀어냄", "act": 1, "han": 2, "pat": "far"},
+	"g_stain":   {"name": "얼룩 심기", "type": "attack", "kind": "진", "desc": "2칸 안 빈칸에 내 얼룩, 귀신이 지나가면 피해 1.5 (최대 2개)", "act": 1, "han": 2, "trait": "stain"},
 	"g_reflect": {"name": "되비추기", "type": "skill", "desc": "이번 턴 공격은 맞지만, 맞으면 귀신에게 피해 3 되돌림", "instant": true, "act": 2, "han": 2, "trait": "reflect"},
 	"g_quick":   {"name": "잰걸음", "type": "skill", "desc": "이번 턴 공짜 이동 +2", "instant": true, "act": 1, "han": 1, "trait": "quick"},
 	"g_charge":  {"name": "기 모으기", "type": "skill", "desc": "이번 턴엔 공격 못 함, 다음 턴 첫 공격 피해 2배", "instant": true, "act": 1, "han": 2, "pat": "charge"},
-	"g_brush":   {"name": "쓸어내기", "type": "attack", "kind": "던지기", "desc": "한 줄 3칸 안, 피해 1.5. 다음 턴 시작에 바로 옆 두 줄에 있으면 피해 1", "act": 1, "han": 2, "pat": "sweep"},
+	"g_brush":   {"name": "쓸어내기", "type": "attack", "kind": "원", "desc": "한 줄 3칸 안, 피해 1.5. 다음 턴 시작에 바로 옆 두 줄에 있으면 피해 1", "act": 1, "han": 2, "pat": "sweep"},
 }
 const GHOST_CARD_ORDER := ["g_sweep", "g_thrust", "g_fork", "g_follow", "g_flame", "g_rain", "g_star", "g_far", "g_stain", "g_reflect", "g_quick", "g_charge", "g_brush"]
+const KIND_LABEL := {"원": "원(遠)", "근": "근(近)", "진": "진(陣)"}
+const KIND_COLOR := {"원": Color(0.45, 0.8, 1.0), "근": Color(1.0, 0.6, 0.3), "진": Color(0.95, 0.82, 0.3)}
 const PAT_NAME := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "drop": "빗방울", "star": "별", "far": "바깥 고리", "charge": "모으기", "blast": "터뜨리기", "sweep": "쓸기", "rest": "쉼"}
 var CARDS := {}
 const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror", "silver", "talisman", "rope",
@@ -86,32 +88,32 @@ const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror",
 # ---------- 귀신 ----------
 const GHOSTS := [
 	{"name": "찢어진 우산", "grade": "縛", "han": "슬픔", "hp": 10.0, "han_max": 7,
-	 "resist": {"던지기": 1.5, "들고 쓰기": 1.0, "놓아두기": 0.5},
+	 "resist": {"원": 1.5, "근": 1.0, "진": 0.5},
 	 "patterns": ["ring", "line", "chase", "drop"], "speed": 1, "stain": 4, "reflect": false,
 	 "react": {"달래기": "좋음", "사연 묻기": "보통", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "실과 바늘",
 	 "hint": "...비가 그치질 않아... 아무도 날 다시 펴 주지 않아..."},
 	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 7,
-	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
+	 "resist": {"원": 1.0, "근": 0.5, "진": 1.5},
 	 "patterns": ["ring", "chase", "line"], "speed": 2, "keep": 1, "reflect": false,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "새 옷",
 	 "hint": "...안 놓을 거야... 넌 계속 나랑 놀아야 해... 이 옷은 너무 더러워..."},
 	{"name": "깨진 거울", "grade": "怨", "han": "억울", "hp": 14.0, "han_max": 10,
-	 "resist": {"던지기": 0.5, "들고 쓰기": 1.5, "놓아두기": 1.0},
+	 "resist": {"원": 0.5, "근": 1.5, "진": 1.0},
 	 "patterns": ["double", "chase", "ring", "line", "star", "far"], "speed": 1, "reflect": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "나쁨", "아이템 주기": "나쁨"}, "item": "천 조각",
 	 "hint": "...내가 깬 게 아니야... 아무도 내 말을 안 들어... 금이 간 얼굴을 가리고 싶어..."},
 	{"name": "불탄 부채", "grade": "縛", "han": "분노", "hp": 10.0, "han_max": 7,
-	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
+	 "resist": {"원": 1.0, "근": 0.5, "진": 1.5},
 	 "patterns": ["fan", "ring", "line"], "speed": 1, "reflect": false, "stain": 2,
 	 "react": {"달래기": "나쁨", "사연 묻기": "나쁨", "타이르기": "보통", "아이템 주기": "좋음"}, "item": "한지",
 	 "hint": "...다 타 버려라... 시원한 바람 같은 건 이제 없어... 찢긴 종이라도 다시 붙일 수 있다면..."},
 	{"name": "금 간 항아리", "grade": "縛", "han": "슬픔", "hp": 10.0, "han_max": 7,
-	 "resist": {"던지기": 1.0, "들고 쓰기": 1.5, "놓아두기": 0.5},
+	 "resist": {"원": 1.0, "근": 1.5, "진": 0.5},
 	 "patterns": ["ring", "charge", "drop"], "speed": 1, "reflect": false, "crack": true,
 	 "react": {"달래기": "좋음", "사연 묻기": "보통", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "맑은 물",
 	 "hint": "...눈물이 자꾸 새어 나가... 아무리 담아도 채워지지 않아... 맑은 물이라도 한 번 담아 봤으면..."},
 	{"name": "녹슨 가위", "grade": "怨", "han": "분노", "hp": 14.0, "han_max": 10,
-	 "resist": {"던지기": 1.0, "들고 쓰기": 0.5, "놓아두기": 1.5},
+	 "resist": {"원": 1.0, "근": 0.5, "진": 1.5},
 	 "patterns": ["sweep", "line", "double", "chase", "charge"], "speed": 1, "reflect": false, "cut": true,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "숫돌",
 	 "hint": "...다 잘라 버릴 거야... 아무도 날 쓰지 않아... 녹만 슬어 가... 날만 다시 세울 수 있다면..."},
@@ -177,7 +179,7 @@ var vulnerable := false
 var blocking := false
 var free_move := 1               # 매 턴 공짜 이동 1칸
 var was_in_danger := false       # 턴 시작 때 붉은 칸에 서 있었는지
-var grappling := false          # 이번 턴 들고 쓰기 카드를 씀 (닿음 피해 없음)
+var grappling := false          # 이번 턴 근 카드를 씀 (닿음 피해 없음)
 var mugarok := {}
 var companions: Array = []
 var materials := 3
@@ -264,11 +266,18 @@ var winning := false             # 이긴 뒤 잠깐 화면에 머무는 중
 var win_start := 0.0
 
 var player_tex: Texture2D = null
+var info_on := ""                 # 눌러서 보는 정보: "ghost" / "minion" / ""
+var info_idx := -1
+var card_icons := {}              # 카드 그림 (res://art/cards/<id>.png)
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 픽셀 그림이 번지지 않게
 	if ResourceLoader.exists("res://art/player.png"):
 		player_tex = load("res://art/player.png")
+	for cid in CARD_ORDER + ALLY_ORDER + GHOST_CARD_ORDER:
+		var ip := "res://art/cards/%s.png" % cid
+		if ResourceLoader.exists(ip):
+			card_icons[cid] = load(ip)
 	CARDS = BASE_CARDS.duplicate(true)
 	CARDS.merge(ALLY_CARDS.duplicate(true))
 	CARDS.merge(GHOST_CARDS.duplicate(true))
@@ -554,7 +563,7 @@ func hit_ghost(kind: String, base: float) -> void:
 	else:
 		_fx("spark", hex_to_pixel(ghost) + Vector2(-12, 6), 1.36)
 	message = "%s 공격! %s (피해 %s)" % [kind, word, str(snappedf(dmg, 0.1))]
-	if g["reflect"] and kind == "던지기":
+	if g["reflect"] and kind == "원":
 		player_hp -= 1
 		_float("-1 반사!", hex_to_pixel(player) + Vector2(-24, -30), Color(1, 0.3, 0.3))
 		_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
@@ -1069,7 +1078,7 @@ func _ghost_turn() -> void:
 	if player in danger:
 		if reflecting:
 			message = "팔괘 거울로 막고 되돌렸어요!"
-			hit_ghost("들고 쓰기", 2.0)
+			hit_ghost("근", 2.0)
 			if mode != "battle" or game_over:
 				return
 		elif blocking:
@@ -1163,7 +1172,7 @@ func _ghost_turn() -> void:
 				my_stains.erase(ghost)
 				var before_s := ghost_index
 				var keep_s := message
-				hit_ghost("놓아두기", 1.5)
+				hit_ghost("진", 1.5)
 				if mode != "battle" or game_over or ghost_index != before_s:
 					return
 				message = keep_s + "  귀신이 내 얼룩을 지나갔어요! " + message
@@ -1173,7 +1182,7 @@ func _ghost_turn() -> void:
 				_fx("burst", hex_to_pixel(ghost) + Vector2(0, 14), 1.36)
 				var before := ghost_index
 				var keep_msg := message
-				hit_ghost("놓아두기", 2.0)
+				hit_ghost("진", 2.0)
 				if mode != "battle" or game_over or ghost_index != before:
 					return
 				message = keep_msg + "  귀신이 부적을 밟았어요! " + message
@@ -1246,7 +1255,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 			_fx_toward("bell", hex_to_pixel(player), hex_to_pixel(ghost), 1.7)
 			if dist(player, ghost) == 1:
 				var away: Vector2i = ghost + (ghost - player)
-				_atk("들고 쓰기", 1.0)
+				_atk("근", 1.0)
 				if mode == "battle" and not game_over and away in cells:
 					ghost = away
 					message += " 귀신을 밀어냈어요"
@@ -1336,12 +1345,12 @@ func _play_card(idx: int, h: Vector2i) -> void:
 						talismans.erase(ghost)
 						_fx("burst", hex_to_pixel(ghost) + Vector2(0, 14), 1.36)
 						var km := message
-						hit_ghost("놓아두기", 2.0)
+						hit_ghost("진", 2.0)
 						message = km + " 부적 위로 밀려나 발동! " + message
 					elif ghost in my_stains:
 						my_stains.erase(ghost)
 						var km2 := message
-						hit_ghost("놓아두기", 1.5)
+						hit_ghost("진", 1.5)
 						message = km2 + " 내 얼룩 위로 밀려나 발동! " + message
 				else:
 					# 벽이나 금줄에 막히면 부딪혀서 피해
@@ -1358,7 +1367,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 				match id:
 					"salt", "arrow":
 						_fx("splash", hex_to_pixel(ghost) + Vector2(0, 14), 1.36)
-						_atk("던지기", 2.0)
+						_atk("원", 2.0)
 					"water":
 						var cleaned := 0
 						for k in stains.keys():
@@ -1366,20 +1375,20 @@ func _play_card(idx: int, h: Vector2i) -> void:
 								stains.erase(k)
 								cleaned += 1
 						_fx("splash", hex_to_pixel(ghost) + Vector2(0, 14), 1.36)
-						_atk("던지기", 2.0)
+						_atk("원", 2.0)
 						if cleaned > 0 and mode == "battle":
 							message += " 한 얼룩 %d개를 씻어 냈어요" % cleaned
 					"pat":
 						rooted = true
 						_fx("snare", hex_to_pixel(ghost) + Vector2(0, 14), 1.53)
-						_atk("던지기", 1.0)
+						_atk("원", 1.0)
 						message += " 한 턴 못 움직여요"
 					"peach":
 						_fx_toward("slash", hex_to_pixel(player), hex_to_pixel(ghost), 1.7)
-						_atk("들고 쓰기", 3.0)
+						_atk("근", 3.0)
 					"silver":
 						_fx_toward("slash", hex_to_pixel(player), hex_to_pixel(ghost), 1.7)
-						_atk("들고 쓰기", 1.0)
+						_atk("근", 1.0)
 						vulnerable = true
 						message += " 다음 피해 1.5배!"
 					"talisman":
@@ -1419,10 +1428,10 @@ func _play_ghost_card(id: String, h: Vector2i) -> void:
 	match id:
 		"g_sweep":
 			_fx_toward("slash", ppx, gpx, 1.7)
-			_atk("들고 쓰기", 1.5)
+			_atk("근", 1.5)
 		"g_thrust":
 			_fx("splash", gpx + Vector2(0, 14), 1.36)
-			_atk("던지기", 2.0)
+			_atk("원", 2.0)
 		"g_fork":
 			# 양쪽 두 줄: 겨눈 쪽 줄과 반대쪽 줄에 있는 귀신·잡귀를 모두 침
 			var ai := _axis_dir(h)
@@ -1438,19 +1447,19 @@ func _play_ghost_card(id: String, h: Vector2i) -> void:
 					hits += 1
 			if ghost in lines and _alive():
 				_fx("splash", gpx + Vector2(0, 14), 1.36)
-				hit_ghost("던지기", bonus)
+				hit_ghost("원", bonus)
 				hits += 1
 			if hits == 0:
 				message = "두 갈래: 맞은 게 없어요"
 		"g_flame":
 			_fx("fanslash", ppx, 2.0, 1.0, (gpx - ppx).angle() + deg_to_rad(50.0))
-			_atk("던지기", 2.0 if dist(player, ghost) == 1 else 1.5)
+			_atk("원", 2.0 if dist(player, ghost) == 1 else 1.5)
 		"g_rain":
 			_fx("splash", gpx + Vector2(0, 14), 1.36)
-			_atk("던지기", 1.0)
+			_atk("원", 1.0)
 			if _alive():
 				var m1 := message
-				_atk("던지기", 1.0)
+				_atk("원", 1.0)
 				message = m1 + " / " + message
 		"g_brush":
 			var bi := _axis_dir(h)
@@ -1459,7 +1468,7 @@ func _play_ghost_card(id: String, h: Vector2i) -> void:
 				_hit_minion(bmi, _boost_base(1.5))
 			else:
 				_fx("splash", gpx + Vector2(0, 14), 1.36)
-				_atk("던지기", 1.5)
+				_atk("원", 1.5)
 			brush_lines.clear()
 			for sd in [(bi + 1) % 6, (bi + 4) % 6]:
 				for k in range(0, 4):
@@ -1469,10 +1478,10 @@ func _play_ghost_card(id: String, h: Vector2i) -> void:
 			message += "  다음 턴 시작에 옆 두 줄을 한 번 더 쓸어요"
 		"g_star":
 			_fx("burst", gpx + Vector2(0, 14), 1.1)
-			_atk("던지기", 2.5)
+			_atk("원", 2.5)
 		"g_far":
 			_fx("spark", gpx + Vector2(-12, 6), 1.36)
-			_atk("놓아두기", 1.5)
+			_atk("진", 1.5)
 			if _alive():
 				var away := ghost
 				for dv in DIRS:
@@ -1513,7 +1522,7 @@ func _build_battle_ui() -> void:
 			var k := known_react(c["method"])
 			line2 = "%s · 행동1%s · %s" % [c["method"], " 한1" if boost else "", ("%s 운%d%%" % [k, chance_for(id)]) if k != "?" else "반응 ?"]
 		else:
-			line2 = "%s · 행동1 한1" % c["kind"]
+			line2 = "%s · 행동1 한1" % KIND_LABEL.get(c["kind"], c["kind"])
 		var b := _btn("%s\n%s\n(꾹 누르면 설명)" % [c["name"], line2], Vector2(20 + i * 250, 588), Vector2(240, 78),
 			_on_card.bind(i), game_over or not can_afford(id))
 		b.toggle_mode = true
@@ -1597,7 +1606,7 @@ func _on_end_turn() -> void:
 				if minions[i]["pos"] in bl:
 					_hit_minion(i, 1.0)
 			if ghost in bl:
-				hit_ghost("던지기", 1.0)
+				hit_ghost("원", 1.0)
 				message = "쓸어내기가 한 번 더! " + message
 	_build_battle_ui()
 
@@ -1634,6 +1643,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index != MOUSE_BUTTON_LEFT:
 			return
 		var h := pixel_to_hex(event.position)
+		if aim < 0 and (h == ghost or _minion_at(h) >= 0):
+			var want := "ghost" if h == ghost else "minion"
+			var wi := -1 if h == ghost else _minion_at(h)
+			if info_on == want and info_idx == wi:
+				info_on = ""
+			else:
+				info_on = want
+				info_idx = wi
+			queue_redraw()
+			return
+		info_on = ""
 		if aim >= 0:
 			var idx := aim
 			aim = -1
@@ -1794,64 +1814,11 @@ func _draw() -> void:
 		var fc: Color = fl["color"]
 		fc.a = 1.0 - tt / 1.4
 		draw_string(f, fl["pos"] + Vector2(0, -30 * tt), fl["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, fc)
-	# 오른쪽 귀신 정보 (필드와 안 겹치게 945부터, 긴 글은 줄바꿈)
-	var x := 968.0
-	var W := 300.0
-	draw_string(f, Vector2(x, 34), "【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, W, 20)
-	draw_string(f, Vector2(x, 62), "체력 %s / %s" % [str(snappedf(ghost_hp, 0.1)), str(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
-	_draw_bar(Vector2(x + 140, 53), 150, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
-	draw_string(f, Vector2(x, 86), "한 게이지 %d / %d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
-	_draw_bar(Vector2(x + 140, 77), 150, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
-	var nt := []
-	for pn in cur_pattern.split("+"):
-		nt.append(PATTERN_TEXT.get(pn, ""))
-	var next_txt: String = "쉬는 중 (공격 안 함)" if cur_pattern == "rest" else " + ".join(PackedStringArray(nt))
-	if is_double():
-		next_txt = "[두 번 공격] " + next_txt
-	if angry:
-		next_txt += " (화남: 더 넓게)"
-	if shrink:
-		next_txt += " (범위 줄어듦)"
-	var ry := 116.0
-	ry = _wrap(f, x, ry, W, "다음 공격: " + next_txt, 16, Color(1, 0.6, 0.6))
-	var cycle := []
-	for pt in g["patterns"]:
-		cycle.append(PAT_NAME.get(pt, pt))
-	ry = _wrap(f, x, ry, W, "공격 패턴 %d개: " % cycle.size() + " · ".join(PackedStringArray(cycle)) + " · 한 턴에 %d칸 이동" % int(g["speed"]), 14, Color(0.85, 0.85, 0.85))
-	if int(g.get("stain", 0)) > 0:
-		ry = _wrap(f, x, ry, W, "남김: 지나간 자리에 한 얼룩, %d턴 동안 (밟으면 한 토큰 -1)" % int(g["stain"]), 14, Color(0.8, 0.55, 1.0))
-	if g["reflect"]:
-		ry = _wrap(f, x, ry, W, "반사: 던지기로 때리면 내 체력 -1", 14, Color(1, 0.4, 0.4))
-	ry += 14
-	draw_string(f, Vector2(x, ry), "약점", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 0.7, 0.7))
-	ry += 22
-	for k in ["던지기", "들고 쓰기", "놓아두기"]:
-		var m: float = g["resist"][k]
-		var word := "보통"
-		var col := Color(1, 1, 1)
-		if m > 1.0:
-			word = "약함"; col = Color(1, 0.6, 0.6)
-		elif m < 1.0:
-			word = "강함"; col = Color(0.6, 0.7, 1)
-		draw_string(f, Vector2(x, ry), "%s: %s" % [k, word], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
-		ry += 22
-	ry += 10
-	draw_string(f, Vector2(x, ry), "점사 (무가록)", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 0.7, 0.7))
-	ry += 22
-	for m in ["달래기", "사연 묻기", "타이르기", "아이템 주기"]:
-		var kr := known_react(m)
-		var kc := Color(1, 1, 1)
-		if kr == "좋음":
-			kc = Color(0.6, 1, 0.6)
-		elif kr == "나쁨":
-			kc = Color(1, 0.5, 0.5)
-		draw_string(f, Vector2(x, ry), "%s: %s" % [m, kr], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, kc)
-		ry += 22
-	if angry:
-		draw_string(f, Vector2(x, ry + 6), "화남! 공격 넓어짐", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.4, 0.4))
-		ry += 24
-	if rooted:
-		draw_string(f, Vector2(x, ry + 6), "묶임: 한 턴 못 움직임", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.9, 0.5))
+	draw_string(f, Vector2(968, 34), "【%s】 %s" % [g["grade"], g["name"]], HORIZONTAL_ALIGNMENT_LEFT, 300, 20)
+	_draw_bar(Vector2(968, 48), 290, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
+	_draw_bar(Vector2(968, 62), 290, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
+	draw_string(f, Vector2(968, 96), "귀신·잡귀를 누르면 정보가 떠요", HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.65, 0.65, 0.7))
+	_draw_info_popup(f)
 	# 판이 커져서 귀신 말과 알림은 왼쪽 아래로
 	var my := _wrap(f, 20, 420, 290, "귀신: \"" + g["hint"] + "\"", 15, Color(0.8, 0.8, 0.95))
 	_wrap(f, 20, my + 4, 290, message, 16, Color(1, 1, 1))
@@ -1871,7 +1838,7 @@ func _draw_deck_screen(f: Font) -> void:
 		var x := 30.0 + col * 640.0
 		var y := 90.0 + row * _deck_step(per)
 		var cnt: int = deck_counts.get(id, 0)
-		var tag: String = c["kind"] if c["type"] == "attack" else (c["method"] if c["type"] == "soothe" else ("동료" if c["type"] == "ally" else "기술"))
+		var tag: String = KIND_LABEL.get(c["kind"], "") if c["type"] == "attack" else (c["method"] if c["type"] == "soothe" else ("동료" if c["type"] == "ally" else "기술"))
 		var color := Color(1, 1, 1) if c["type"] == "attack" else (Color(0.8, 0.75, 1.0) if c["type"] == "soothe" else (Color(0.5, 0.95, 0.75) if c["type"] == "ally" else Color(0.6, 0.85, 1.0)))
 		var own: int = owned.get(id, 0)
 		if own == 0:
@@ -2304,9 +2271,9 @@ func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 	draw_rect(r, Color(0.35, 0.37, 0.45), false, 1.5)
 	draw_string(f, r.position + Vector2(14, 44), c["name"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 22)
 	var cost := "행동%d 한%d" % [int(c.get("act", 1)), int(c.get("han", 1 if attack else 0))]
-	var sub: String = ("공격 · " + c["kind"] + " · " + cost) if attack else (("한 풀기 · " + c["method"] + " · 행동1") if c["type"] == "soothe" else (("동료 카드 · " if c["type"] == "ally" else "기술 · ") + cost))
+	var sub: String = ("공격 · " + KIND_LABEL.get(c["kind"], "") + " · " + cost) if attack else (("한 풀기 · " + c["method"] + " · 행동1") if c["type"] == "soothe" else (("동료 카드 · " if c["type"] == "ally" else "기술 · ") + cost))
 	if c.has("pat") or c.has("trait"):
-		sub = "귀신 능력 · " + (c["kind"] + " · " if attack else "") + cost
+		sub = "귀신 능력 · " + (KIND_LABEL.get(c["kind"], "") + " · " if attack else "") + cost
 	draw_string(f, r.position + Vector2(14, 70), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 14, Color(0.8, 0.8, 0.85))
 	draw_multiline_string(f, r.position + Vector2(14, 100), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 16, 4)
 	draw_string(f, r.position + Vector2(14, r.size.y - 14), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.65, 0.65, 0.7))
@@ -2427,7 +2394,7 @@ func predict_text(id: String) -> String:
 	elif mult < 1.0:
 		word = "강함"
 	var warn := ""
-	if g["reflect"] and c["kind"] == "던지기":
+	if g["reflect"] and c["kind"] == "원":
 		warn = " · 반사! 내 체력 -1"
 	return "피해 %s (%s)%s" % [str(snappedf(dmg, 0.1)), word, warn]
 
@@ -2625,7 +2592,7 @@ func card_tip(id: String) -> String:
 		lines.append(c["desc"])
 		return "\n".join(PackedStringArray(lines))
 	if c["type"] == "attack":
-		lines.append("공격 카드 · %s · 행동 토큰 1 + 한 토큰 1" % c["kind"])
+		lines.append("공격 카드 · %s · 행동 토큰 1 + 한 토큰 1" % KIND_LABEL.get(c["kind"], c["kind"]))
 	else:
 		lines.append("한 풀기 카드 · %s · 행동 토큰 1%s" % [c["method"], " + 한 토큰 1 (+20% 켜짐)" if boost else ""])
 	lines.append(c["desc"])
@@ -2644,8 +2611,8 @@ func card_tip(id: String) -> String:
 		elif mult < 1.0:
 			word = "강함 (절반)"
 		lines.append("이 귀신에게: %s" % word)
-		if g["reflect"] and c["kind"] == "던지기":
-			lines.append("주의: 이 귀신은 던지기를 되돌려요 (내 체력 -1)")
+		if g["reflect"] and c["kind"] == "원":
+			lines.append("주의: 이 귀신은 원(遠) 공격을 되돌려요 (내 체력 -1)")
 	return "\n".join(PackedStringArray(lines))
 
 func _draw_tip(f: Font) -> void:
@@ -2729,23 +2696,33 @@ func _paint_cards(f: Font) -> void:
 		var attack: bool = c["type"] == "attack"
 		var ally: bool = c["type"] in ["ally", "skill"]
 		var strip := Color(0.95, 0.55, 0.2) if attack else (Color(0.3, 0.85, 0.65) if c["type"] == "ally" else (Color(0.45, 0.75, 1.0) if c["type"] == "skill" else Color(0.6, 0.45, 0.95)))
-		draw_rect(r, Color(0.13, 0.14, 0.19))
+		draw_rect(r, Color(0.96, 0.91, 0.77))            # 한지 바탕
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 8)), strip)
 		if aim == i:
-			draw_rect(r, Color(1, 0.92, 0.4), false, 3.0)
+			draw_rect(r, Color(1, 0.75, 0.1), false, 4.0)
 		else:
-			draw_rect(r, Color(0.35, 0.37, 0.45), false, 1.5)
-		draw_string(f, r.position + Vector2(12, 36), c["name"], HORIZONTAL_ALIGNMENT_LEFT, 170, 20)
+			draw_rect(r, Color(0.55, 0.42, 0.25), false, 2.0)
+		var ink := Color(0.18, 0.13, 0.18)
+		var tx := 12.0
+		if card_icons.has(id):
+			draw_texture_rect(card_icons[id], Rect2(r.position + Vector2(8, 14), Vector2(56, 56)), false)
+			tx = 72.0
+		draw_string(f, r.position + Vector2(tx, 36), c["name"], HORIZONTAL_ALIGNMENT_LEFT, 196 - tx, 19, ink)
 		var sub := ""
 		if attack:
-			sub = c["kind"]
+			sub = ""
 		elif ally:
 			sub = ("동료 · 행동%d 한%d" if c["type"] == "ally" else "기술 · 행동%d 한%d") % [int(c["act"]), int(c["han"])]
 		else:
 			var k := known_react(c["method"])
 			sub = "%s · %s" % [c["method"], k if k != "?" else "반응 ?"]
-		draw_string(f, r.position + Vector2(12, 58), sub, HORIZONTAL_ALIGNMENT_LEFT, 170, 14, Color(0.8, 0.8, 0.85))
-		draw_string(f, r.position + Vector2(12, 73), "꾹 누르면 설명", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.55, 0.55, 0.6))
+		draw_string(f, r.position + Vector2(tx, 58), sub, HORIZONTAL_ALIGNMENT_LEFT, 196 - tx, 14, Color(0.35, 0.28, 0.25))
+		# 속성 표 (원·근·진)
+		if attack and KIND_LABEL.has(c["kind"]):
+			var br := Rect2(r.position + Vector2(tx, 46), Vector2(58, 20))
+			draw_rect(br, KIND_COLOR[c["kind"]])
+			draw_rect(br, ink, false, 1.0)
+			draw_string(f, br.position + Vector2(5, 15), KIND_LABEL[c["kind"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ink)
 		# 비용 동그라미 (초록 = 행동, 보라 = 한)
 		var cx := r.position.x + r.size.x - 18
 		for ac in int(c.get("act", 1)):
@@ -2756,8 +2733,73 @@ func _paint_cards(f: Font) -> void:
 		for hc in han_cost:
 			draw_circle(Vector2(cx - hc * 18, r.position.y + 50), 8, Color(0.75, 0.5, 1.0))
 		if game_over or not can_afford(id):
-			draw_rect(r, Color(0, 0, 0, 0.55))
+			draw_rect(r, Color(0, 0, 0, 0.5))
 
+
+# 귀신이나 잡귀를 눌렀을 때 옆에 뜨는 작은 정보 창
+func _draw_info_popup(f: Font) -> void:
+	if info_on == "":
+		return
+	var lines := []   # [글, 색, 크기]
+	var at := hex_to_pixel(ghost)
+	if info_on == "minion":
+		if info_idx < 0 or info_idx >= minions.size():
+			info_on = ""
+			return
+		var mm: Dictionary = minions[info_idx]
+		at = hex_to_pixel(mm["pos"])
+		lines.append(["잡귀 【念】", Color(0.85, 0.8, 1), 17])
+		lines.append(["체력 %s / %s" % [str(snappedf(float(mm["hp"]), 0.1)), str(MINION_HP)], Color(1, 1, 1), 14])
+		lines.append(["떠돌다 내 옆에 오면 닿아서 다음 턴 한 -1", Color(0.85, 0.85, 0.85), 13])
+		lines.append(["잡으면 다음 턴 한 +1", Color(0.7, 1, 0.7), 13])
+	else:
+		lines.append(["【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], Color(1, 1, 1), 17])
+		lines.append(["체력 %s / %s · 한 %d / %d" % [str(snappedf(ghost_hp, 0.1)), str(g["hp"]), han_gauge, han_max], Color(1, 1, 1), 14])
+		var nn := []
+		for pn in cur_pattern.split("+"):
+			nn.append(PAT_NAME.get(pn, pn))
+		var nxt := "쉬는 중" if cur_pattern == "rest" else " + ".join(PackedStringArray(nn))
+		if angry:
+			nxt += " (화남: 넓게)"
+		if shrink:
+			nxt += " (범위 줄어듦)"
+		lines.append(["다음 공격: " + nxt, Color(1, 0.6, 0.6), 14])
+		var weak := []
+		var strong := []
+		for k in ["원", "근", "진"]:
+			var m: float = g["resist"][k]
+			if m > 1.0:
+				weak.append(KIND_LABEL[k])
+			elif m < 1.0:
+				strong.append(KIND_LABEL[k])
+		lines.append(["약함: %s   강함: %s" % [", ".join(PackedStringArray(weak)) if weak.size() > 0 else "없음", ", ".join(PackedStringArray(strong)) if strong.size() > 0 else "없음"], Color(0.95, 0.9, 0.6), 14])
+		var rs := []
+		for m in ["달래기", "사연 묻기", "타이르기", "아이템 주기"]:
+			rs.append("%s %s" % [m, known_react(m)])
+		lines.append(["점사: " + " · ".join(PackedStringArray(rs)), Color(0.85, 0.8, 1), 13])
+		if int(g.get("stain", 0)) > 0:
+			lines.append(["지나간 자리에 한 얼룩", Color(0.8, 0.55, 1.0), 13])
+		if g["reflect"]:
+			lines.append(["원(遠) 공격을 되돌림 (내 체력 -1)", Color(1, 0.5, 0.5), 13])
+		if bool(g.get("crack", false)):
+			lines.append(["세 번 맞으면 깨져서 주변에 얼룩", Color(0.7, 0.85, 1), 13])
+		if bool(g.get("cut", false)):
+			lines.append(["금줄을 끊고 지나감", Color(1, 0.75, 0.5), 13])
+		if rooted:
+			lines.append(["묶임: 한 턴 못 움직임", Color(1, 0.9, 0.5), 13])
+	var w := 300.0
+	var h := 14.0
+	for ln in lines:
+		h += f.get_multiline_string_size(ln[0], HORIZONTAL_ALIGNMENT_LEFT, w - 20, ln[2]).y + 4
+	var pos := at + Vector2(40, -h / 2.0)
+	if pos.x + w > 1270:
+		pos.x = at.x - 40 - w
+	pos.y = clampf(pos.y, 6, 580 - h)
+	draw_rect(Rect2(pos, Vector2(w, h)), Color(0.08, 0.09, 0.12, 0.95))
+	draw_rect(Rect2(pos, Vector2(w, h)), Color(0.55, 0.6, 0.75), false, 1.5)
+	var yy := pos.y + 8
+	for ln in lines:
+		yy = _wrap(f, pos.x + 10, yy, w - 20, ln[0], ln[2], ln[1])
 
 func _wrap(f: Font, x: float, y: float, w: float, text: String, size: int, col: Color) -> float:
 	var h := f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, w, size).y
