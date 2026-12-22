@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 우산 귀신"
+const VERSION := "12-22 귀신 그림"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1974,10 +1974,18 @@ func _draw() -> void:
 		draw_arc(hex_to_pixel(ghost), 24, 0, TAU, 32, Color(1, 1, 1), 3.0)
 	for mm in minions:
 		var mc2 := hex_to_pixel(mm["pos"])
-		var tri := PackedVector2Array([mc2 + Vector2(0, -12), mc2 + Vector2(11, 9), mc2 + Vector2(-11, 9)])
-		draw_colored_polygon(tri, Color(0.62, 0.55, 0.78))
-		draw_circle(mc2 + Vector2(-3, 1), 1.8, Color(0.1, 0.1, 0.15))
-		draw_circle(mc2 + Vector2(3, 1), 1.8, Color(0.1, 0.1, 0.15))
+		if minion_tex == null and ResourceLoader.exists("res://art/ghosts/minion.png"):
+			minion_tex = load("res://art/ghosts/minion.png")
+		if minion_tex != null:
+			var mk2 := SIZE / 36.0 * 1.5
+			var msz := minion_tex.get_size() * mk2
+			var mb := sin(fx_clock * 3.0 + mc2.x * 0.05) * 1.5
+			draw_texture_rect(minion_tex, Rect2(mc2 + Vector2(-msz.x / 2.0, 10 * SIZE / 36.0 - msz.y + mb), msz), false)
+		else:
+			var tri := PackedVector2Array([mc2 + Vector2(0, -12), mc2 + Vector2(11, 9), mc2 + Vector2(-11, 9)])
+			draw_colored_polygon(tri, Color(0.62, 0.55, 0.78))
+			draw_circle(mc2 + Vector2(-3, 1), 1.8, Color(0.1, 0.1, 0.15))
+			draw_circle(mc2 + Vector2(3, 1), 1.8, Color(0.1, 0.1, 0.15))
 		draw_string(KFONT, mc2 + Vector2(10, -8), str(snappedf(float(mm["hp"]), 0.1)), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.8, 1))
 	for ms in my_stains:
 		var mc := hex_to_pixel(ms)
@@ -2892,6 +2900,7 @@ const GRADE_COLORS := {"念": Color(0.75, 0.75, 0.78), "縛": Color(0.85, 0.9, 1
 # 귀신 그림 (Gemini). 이름에 들어간 말로 찾음
 const GHOST_ART := [["우산", "umbrella"], ["인형", "doll"], ["부채", "fan"], ["항아리", "jar"], ["가위", "scissors"], ["거울", "mirror"]]
 var ghost_tex_cache := {}
+var minion_tex: Texture2D = null
 
 func _ghost_tex(boss: bool) -> Texture2D:
 	var key := ""
@@ -2912,7 +2921,7 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 	var gt := _ghost_tex(boss)
 	if gt != null:
 		# 주인공과 같은 크기 비율, 우두머리는 1.25배, 둥둥 떠 있게 살짝 위아래로
-		var k := SIZE / 36.0 * 1.5 * (1.25 if boss else 1.0)
+		var k := SIZE / 36.0 * 1.5   # 우두머리 그림은 원래 더 크게 그려져 있음
 		var sz := gt.get_size() * k
 		var bob := sin(fx_clock * 2.2) * 2.0
 		var foot := c + Vector2(0, 14 * SIZE / 36.0 + bob)
