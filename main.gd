@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 표식 그림"
+const VERSION := "12-22 장애물"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -119,7 +119,10 @@ const GHOSTS := [
 	 "hint": "...다 잘라 버릴 거야... 아무도 날 쓰지 않아... 녹만 슬어 가... 날만 다시 세울 수 있다면..."},
 ]
 
-var cells: Array[Vector2i] = []
+var cells: Array[Vector2i] = []      # 걸을 수 있는 칸 (장애물 칸은 빠짐)
+var all_cells: Array[Vector2i] = []  # 판 전체 칸
+var obstacles: Array = []            # {"kind", "cells", "base"}
+var obstacle_tex := {}
 var mode := "map"               # map / deck / battle / shop / event / rest / result
 var ui: Control
 
@@ -305,6 +308,11 @@ func _ready() -> void:
 	for q in range(-RADIUS, RADIUS + 1):
 		for r in range(max(-RADIUS, -q - RADIUS), min(RADIUS, -q + RADIUS) + 1):
 			cells.append(Vector2i(q, r))
+	all_cells = cells.duplicate()
+	for ok in OBSTACLE_SHAPE.keys():
+		var op := "res://art/obstacles/%s.png" % ok
+		if ResourceLoader.exists(op):
+			obstacle_tex[ok] = load(op)
 	_load_mugarok()
 	ui = Control.new()
 	add_child(ui)
@@ -400,6 +408,7 @@ func _start_battle() -> void:
 	floor_tex = _floor_for_ghost("")
 	floor_tex2 = _floor_for_ghost("_2")
 	floor_seed = randi() % 1000
+	_place_obstacles()
 	ropes.clear()
 	angry = false; shrink = false; rooted = false; resting = false
 	reflecting = false; vulnerable = false; blocking = false; boost = false; grappling = false
@@ -987,25 +996,129 @@ func _pat_score(p: String) -> int:
 # 귀신마다 어울리는 바닥 (Gemini 그림), 우두머리는 사당 돌바닥
 func _floor_for_ghost(suffix: String) -> Texture2D:
 	var nm: String = g["name"]
-	var key := "jar_yard"
-	if node_type == "boss":
-		key = "shrine_stone"
-	elif "우산" in nm:
-		key = "rain_yard"
-	elif "인형" in nm:
-		key = "attic"
-	elif "부채" in nm:
-		key = "scorched"
-	elif "항아리" in nm:
-		key = "jar_yard"
-	elif "거울" in nm:
-		key = "maru"
-	elif "가위" in nm:
-		key = "sewing"
+	var key := _floor_key()
+	return _floor_tex_for(key, suffix) if nm != "" else null
+
+func _floor_tex_for(key: String, suffix: String) -> Texture2D:
 	var path := "res://art/floors/floor_%s%s.png" % [key, suffix]
 	if ResourceLoader.exists(path):
 		return load(path)
 	return null
+
+# ================= 장애물 =================
+# 움직임만 막고 공격은 지나감. 장애물 칸은 cells 에서 빠짐
+const OBSTACLE_SHAPE := {
+	"tree": [Vector2i(0, 0)], "wall": [Vector2i(0, 0), Vector2i(1, 0)], "chest": [Vector2i(0, 0)],
+	"screen": [Vector2i(0, 0), Vector2i(1, 0)], "pillar": [Vector2i(0, 0)], "jar": [Vector2i(0, 0)],
+	"vanity": [Vector2i(0, 0)], "loom": [Vector2i(0, 0), Vector2i(1, 0)],
+	"buddha": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, -1)], "lantern": [Vector2i(0, 0)],
+}
+const OBSTACLE_SET := {
+	"rain_yard": ["tree", "wall"], "attic": ["chest", "screen"], "scorched": ["pillar", "pillar"],
+	"jar_yard": ["jar", "jar", "wall"], "maru": ["vanity", "screen"], "sewing": ["loom", "chest"],
+	"shrine_stone": ["buddha", "lantern", "lantern"],
+}
+
+func _floor_key() -> String:
+	var nm: String = g["name"]
+	if node_type == "boss":
+		return "shrine_stone"
+	for pair in [["우산", "rain_yard"], ["인형", "attic"], ["부채", "scorched"], ["항아리", "jar_yard"], ["거울", "maru"], ["가위", "sewing"]]:
+		if pair[0] in nm:
+			return pair[1]
+	return "jar_yard"
+
+func _place_obstacles() -> void:
+	obstacles.clear()
+	cells = all_cells.duplicate()
+	var kinds: Array = OBSTACLE_SET.get(_floor_key(), [])
+	for kind in kinds:
+		for tries in 60:
+			var base: Vector2i = all_cells.pick_random()
+			var fp: Array[Vector2i] = []
+			var ok := true
+			for off in OBSTACLE_SHAPE[kind]:
+				var h: Vector2i = base + off
+				if not (h in cells) or dist(h, player) < 2 or dist(h, ghost) < 2:
+					ok = false
+					break
+				for ob in obstacles:
+					for oc in ob["cells"]:
+						if dist(h, oc) < 2:
+							ok = false
+				fp.append(h)
+			if not ok:
+				continue
+			var trial := cells.duplicate()
+			for h in fp:
+				trial.erase(h)
+			if not _connected(trial):
+				continue
+			cells = trial
+			obstacles.append({"kind": kind, "cells": fp, "base": base})
+			break
+
+func _connected(cs: Array[Vector2i]) -> bool:
+	if cs.is_empty():
+		return true
+	var seen := {cs[0]: true}
+	var stack: Array[Vector2i] = [cs[0]]
+	while not stack.is_empty():
+		var h: Vector2i = stack.pop_back()
+		for d in DIRS:
+			var n: Vector2i = h + d
+			if n in cs and not seen.has(n):
+				seen[n] = true
+				stack.append(n)
+	return seen.size() == cs.size()
+
+func _draw_obstacles() -> void:
+	# 위쪽(뒤쪽) 것부터 그리기
+	var order := obstacles.duplicate()
+	order.sort_custom(func(a, b): return hex_to_pixel(a["base"]).y < hex_to_pixel(b["base"]).y)
+	var things: Array[Vector2] = [hex_to_pixel(player), hex_to_pixel(ghost)]
+	for mm in minions:
+		things.append(hex_to_pixel(mm["pos"]))
+	for t in talismans:
+		things.append(hex_to_pixel(t))
+	for k in stains.keys():
+		things.append(hex_to_pixel(k))
+	for ob in order:
+		var fp: Array = ob["cells"]
+		var lo := Vector2(INF, -INF)
+		var minx := INF
+		var maxx := -INF
+		for h in fp:
+			var c := hex_to_pixel(h)
+			minx = minf(minx, c.x)
+			maxx = maxf(maxx, c.x)
+			lo.y = maxf(lo.y, c.y)
+		var w := (maxx - minx) + SIZE * sqrt(3.0) * 0.95
+		var bottom := Vector2((minx + maxx) / 2.0, lo.y + SIZE * 0.55)
+		var r: Rect2
+		if obstacle_tex.has(ob["kind"]):
+			var t: Texture2D = obstacle_tex[ob["kind"]]
+			var ts := t.get_size()
+			var ww := w
+			var h := ww * ts.y / ts.x
+			if h > SIZE * 3.0:
+				h = SIZE * 3.0
+				ww = h * ts.x / ts.y
+			r = Rect2(bottom - Vector2(ww / 2.0, h), Vector2(ww, h))
+		else:
+			r = Rect2(bottom - Vector2(w / 2.0, SIZE * 1.6), Vector2(w, SIZE * 1.6))
+		var a := 1.0
+		for p in things:
+			var on_ob := false
+			for h in fp:
+				if hex_to_pixel(h) == p:
+					on_ob = true
+			if not on_ob and r.has_point(p) and p.y < bottom.y - SIZE * 0.3:
+				a = 0.45
+		if obstacle_tex.has(ob["kind"]):
+			draw_texture_rect(obstacle_tex[ob["kind"]], r, false, Color(1, 1, 1, a))
+		else:
+			draw_rect(r, Color(0.35, 0.3, 0.25, a))
 
 func _spawn_minions() -> void:
 	minions.clear()
@@ -1770,7 +1883,7 @@ func _draw() -> void:
 		for dh in danger:
 			b += hex_to_pixel(dh)
 		sweep_rot = (a / sweep_next.size() - b / danger.size()).angle()
-	for h in cells:
+	for h in all_cells:
 		var pts := hex_points(h)
 		var fill := Color(0.16, 0.18, 0.22)
 		var tint := Color(0, 0, 0, 0)
@@ -1821,7 +1934,7 @@ func _draw() -> void:
 		if aim_id != "" and card_range(aim_id, h):
 			draw_colored_polygon(hex_points(h, 7.0), Color(aim_col.r, aim_col.g, aim_col.b, 0.25))
 			draw_polyline(inner, aim_col, 4.0)
-		elif aim_id == "" and dist(h, player) == 1 and can_move() and h != ghost and not game_over:
+		elif aim_id == "" and dist(h, player) == 1 and can_move() and h != ghost and h in cells and not game_over:
 			draw_polyline(inner, Color(0.3, 0.95, 0.5), 4.0)
 			_mark("mark_move", hex_to_pixel(h), SIZE * 0.45, 0.7)
 		if ropes.has(h):
@@ -1866,6 +1979,7 @@ func _draw() -> void:
 		draw_arc(cc, 12, 0, TAU, 20, Color(1, 0.6, 0.2), 3.0)
 	var p := hex_to_pixel(player)
 	_draw_player_shape(p)
+	_draw_obstacles()
 	if blocking or reflecting:
 		draw_arc(p, 21, 0, TAU, 32, Color(0.5, 0.8, 1.0), 3.0)
 		if USE_FX:
