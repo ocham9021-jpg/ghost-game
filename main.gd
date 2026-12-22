@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 새 나무"
+const VERSION := "12-22 횃대"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1015,12 +1015,12 @@ func _floor_tex_for(key: String, suffix: String) -> Texture2D:
 const OBSTACLE_SHAPE := {
 	"tree": [Vector2i(0, 0)], "wall": [Vector2i(0, 0), Vector2i(1, 0)], "chest": [Vector2i(0, 0)],
 	"screen": [Vector2i(0, 0), Vector2i(1, 0)], "pillar": [Vector2i(0, 0)], "jar": [Vector2i(0, 0)],
-	"vanity": [Vector2i(0, 0)], "loom": [Vector2i(0, 0), Vector2i(1, 0)],
+	"vanity": [Vector2i(0, 0)], "loom": [Vector2i(0, 0), Vector2i(1, 0)], "rack": [Vector2i(0, 0), Vector2i(1, 0)],
 	"buddha": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, -1)], "lantern": [Vector2i(0, 0)],
 }
 const OBSTACLE_SET := {
 	"rain_yard": ["tree", "wall"], "attic": ["chest", "screen"], "scorched": ["pillar", "pillar"],
-	"jar_yard": ["jar", "jar", "wall"], "maru": ["vanity", "screen"], "sewing": ["loom", "chest"],
+	"jar_yard": ["jar", "jar", "wall"], "maru": ["vanity", "screen"], "sewing": ["rack", "chest"],
 	"shrine_stone": ["buddha", "lantern", "lantern"],
 }
 
