@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 주인공 그림"
+const VERSION := "12-22 주인공 발끝"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -2699,10 +2699,11 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 	draw_circle(c + Vector2(5, -4) * sc, 2.5 * sc, Color(0.1, 0.1, 0.15))
 
 func _draw_player_shape(c: Vector2) -> void:
-	# Gemini가 그린 주인공 그림이 있으면 1.5배로, 칸 가운데보다 살짝 아래에
+	# Gemini가 그린 주인공 그림이 있으면 1.5배로, 발끝이 칸 가운데보다 살짝 아래에 오게
 	if player_tex != null:
 		var sz := player_tex.get_size() * 1.5
-		draw_texture_rect(player_tex, Rect2(c - sz / 2.0 + Vector2(0, 6), sz), false)
+		var feet := c + Vector2(0, 16)
+		draw_texture_rect(player_tex, Rect2(feet - Vector2(sz.x / 2.0, sz.y), sz), false)
 		return
 	# 몸 (도포)
 	var body := PackedVector2Array([c + Vector2(-9, 14), c + Vector2(9, 14), c + Vector2(6, -2), c + Vector2(-6, -2)])
