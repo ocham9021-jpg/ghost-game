@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 겹치면 반투명"
+const VERSION := "12-22 겹친 표식"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1901,19 +1901,23 @@ func _draw() -> void:
 		var pts := hex_points(h)
 		var fill := Color(0.16, 0.18, 0.22)
 		var tint := Color(0, 0, 0, 0)
-		var mk := ""
+		var mks: Array[String] = []   # 한 칸에 겹친 표식들 (여러 개면 작게 나란히)
 		if h in charge_warn and not (h in danger):
 			fill = Color(0.5, 0.42, 0.1)
 			tint = Color(0.95, 0.8, 0.15, 0.35)
-			mk = "mark_charge"
 		if h in danger:
 			fill = Color(0.55, 0.15, 0.15)
 			tint = Color(0.85, 0.1, 0.1, 0.38)
-			mk = "mark_danger"
 			if chase_on and dist(h, chase_center) <= ((1 if angry else 0) if chase_followed else (2 if angry else 1)):
 				fill = Color(0.6, 0.3, 0.1)
 				tint = Color(0.95, 0.45, 0.1, 0.38)
-				mk = "mark_chase"
+				mks.append("mark_chase")
+			else:
+				mks.append("mark_danger")
+		if h in charge_warn:
+			mks.append("mark_charge")
+		if h in sweep_next:
+			mks.append("mark_arrow")
 		if floor_tex != null:
 			# 칸마다 바닥 그림 한 장을 육각형으로 오려서 씌우고, 공격 칸은 색을 덮음
 			var uvs := PackedVector2Array()
@@ -1940,11 +1944,17 @@ func _draw() -> void:
 		draw_polyline(edge, Color(0.4, 0.45, 0.55), 2.0)
 		var inner := hex_points(h, 7.0)
 		inner.append(inner[0])
-		if mk != "":
-			_mark(mk, hex_to_pixel(h), SIZE * 0.95, 0.85)
 		if h in sweep_next:
 			draw_polyline(inner, Color(1.0, 0.6, 0.2, 0.8), 2.0)
-			_mark("mark_arrow", hex_to_pixel(h), SIZE * 0.8, 0.8, sweep_rot)
+		if mks.size() == 1:
+			_mark(mks[0], hex_to_pixel(h), SIZE * (0.8 if mks[0] == "mark_arrow" else 0.95), 0.85, sweep_rot if mks[0] == "mark_arrow" else 0.0)
+		elif mks.size() > 1:
+			var msz := SIZE * (0.62 if mks.size() == 2 else 0.5)
+			var gapx := msz * 0.95
+			var x0 := -gapx * (mks.size() - 1) / 2.0
+			for mi in mks.size():
+				var mn: String = mks[mi]
+				_mark(mn, hex_to_pixel(h) + Vector2(x0 + gapx * mi, 0), msz, 0.9, sweep_rot if mn == "mark_arrow" else 0.0)
 		if aim_id != "" and card_range(aim_id, h):
 			draw_colored_polygon(hex_points(h, 7.0), Color(aim_col.r, aim_col.g, aim_col.b, 0.25))
 			draw_polyline(inner, aim_col, 4.0)
