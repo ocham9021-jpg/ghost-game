@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 횃대"
+const VERSION := "12-22 장애물 규칙"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1088,6 +1088,13 @@ func _draw_obstacles() -> void:
 		things.append(hex_to_pixel(t))
 	for k in stains.keys():
 		things.append(hex_to_pixel(k))
+	# 규칙: 막힌 칸은 어둡게 칠하고 테두리를 그어 어디가 막혔는지 보이게
+	for ob in order:
+		for h in ob["cells"]:
+			draw_colored_polygon(hex_points(h, 3.0), Color(0.05, 0.04, 0.06, 0.55))
+			var e := hex_points(h, 3.0)
+			e.append(e[0])
+			draw_polyline(e, Color(0.1, 0.08, 0.1, 0.9), 3.0)
 	for ob in order:
 		var fp: Array = ob["cells"]
 		var lo := Vector2(INF, -INF)
@@ -1098,17 +1105,17 @@ func _draw_obstacles() -> void:
 			minx = minf(minx, c.x)
 			maxx = maxf(maxx, c.x)
 			lo.y = maxf(lo.y, c.y)
-		var w := (maxx - minx) + SIZE * sqrt(3.0) * 0.95
+		var w := (maxx - minx) + SIZE * sqrt(3.0) * 0.9
 		var bottom := Vector2((minx + maxx) / 2.0, lo.y + SIZE * 0.55)
 		var r: Rect2
 		if obstacle_tex.has(ob["kind"]):
 			var t: Texture2D = obstacle_tex[ob["kind"]]
 			var ts := t.get_size()
-			var big := 1.5 if ob["kind"] == "tree" else 1.0
-			var ww := w * big
+			# 규칙: 그림 폭은 차지한 칸 폭을 넘지 않음, 높이는 칸 3개까지
+			var ww := w
 			var h := ww * ts.y / ts.x
-			if h > SIZE * 3.0 * big:
-				h = SIZE * 3.0 * big
+			if h > SIZE * 3.0:
+				h = SIZE * 3.0
 				ww = h * ts.x / ts.y
 			r = Rect2(bottom - Vector2(ww / 2.0, h), Vector2(ww, h))
 		else:
