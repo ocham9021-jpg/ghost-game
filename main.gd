@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 장애물"
+const VERSION := "12-22 카드 틀"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -288,12 +288,17 @@ func _mark(name: String, c: Vector2, sz: float, a := 1.0, rot := 0.0) -> bool:
 	else:
 		draw_texture_rect(t, Rect2(c - Vector2(sz, sz) / 2.0, Vector2(sz, sz)), false, Color(1, 1, 1, a))
 	return true
+var card_frames := {}             # 카드 틀 (Gemini)
 var card_icons := {}              # 카드 그림 (res://art/cards/<id>.png)
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 픽셀 그림이 번지지 않게
 	if ResourceLoader.exists("res://art/player.png"):
 		player_tex = load("res://art/player.png")
+	for fk in ["attack", "soothe", "ally", "skill"]:
+		var fp := "res://art/cards/frame_%s.png" % fk
+		if ResourceLoader.exists(fp):
+			card_frames[fk] = load(fp)
 	for mk in ["mark_danger", "mark_charge", "mark_chase", "mark_arrow", "mark_move", "item_stain", "item_talisman", "item_rope"]:
 		var mp := "res://art/marks/%s.png" % mk
 		if ResourceLoader.exists(mp):
@@ -2949,11 +2954,16 @@ func _paint_one_card(f: Font, i: int) -> void:
 	var frame := Color(0.95, 0.55, 0.2) if attack else (Color(0.3, 0.85, 0.65) if c["type"] == "ally" else (Color(0.45, 0.75, 1.0) if c["type"] == "skill" else Color(0.6, 0.45, 0.95)))
 	var ink := Color(0.18, 0.13, 0.18)
 	# 테두리와 한지 바탕
-	draw_rect(r, frame.darkened(0.35))
+	var ftex: Texture2D = card_frames.get(c["type"], null)
 	var inner := r.grow(-5)
-	draw_rect(inner, Color(0.96, 0.91, 0.77))
+	if ftex != null:
+		draw_rect(r.grow(-6), Color(0.96, 0.91, 0.77))
+		inner = r.grow(-13)
+	else:
+		draw_rect(r, frame.darkened(0.35))
+		draw_rect(inner, Color(0.96, 0.91, 0.77))
 	# 그림 칸
-	var art := Rect2(inner.position + Vector2(6, 8), Vector2(inner.size.x - 12, 84))
+	var art := Rect2(inner.position + Vector2(4, 4), Vector2(inner.size.x - 8, 72 if ftex != null else 84))
 	draw_rect(art, Color(0.2, 0.17, 0.22))
 	if card_icons.has(id):
 		var isz := 76.0
@@ -2984,7 +2994,9 @@ func _paint_one_card(f: Font, i: int) -> void:
 	draw_rect(tr, ink, false, 1.0)
 	draw_string(f, tr.position + Vector2(6, 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
 	# 설명
-	draw_multiline_string(f, Vector2(inner.position.x + 5, tr.end.y + 15), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 10, 12, 3, Color(0.28, 0.22, 0.2))
+	draw_multiline_string(f, Vector2(inner.position.x + 3, tr.end.y + 14), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 6, 12, 3 if ftex == null else 2, Color(0.28, 0.22, 0.2))
+	if ftex != null:
+		draw_texture_rect(ftex, r, false)
 	# 왼쪽 위 비용 (초록 = 행동, 보라 = 한)
 	var act_cost := int(c.get("act", 1))
 	var han_cost := 1 if (attack or (boost and c["type"] == "soothe")) else 0
