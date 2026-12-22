@@ -4,9 +4,9 @@ const KFONT := preload("res://KoreanFont.ttf")
 # 공격 카드: 행동 1 + 한 1 / 한 풀기 카드: 행동 1 / 움직이기: 행동 1
 # 매 턴 덱에서 2장 뽑기 (패 최대 4장), 덱은 최대 10장
 
-const SIZE := 36.0
+const SIZE := 41.0
 const RADIUS := 4
-const CENTER := Vector2(640, 280)
+const CENTER := Vector2(640, 292)
 const DIRS := [Vector2i(1,0), Vector2i(1,-1), Vector2i(0,-1), Vector2i(-1,0), Vector2i(-1,1), Vector2i(0,1)]
 const ACTION_PER_TURN := 2
 const HAN_MAX := 6
@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 주인공 발끝"
+const VERSION := "12-22 큰 판"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1779,7 +1779,7 @@ func _draw() -> void:
 	var ly := 244.0
 	for i in log_lines.size():
 		var a := 0.45 + 0.55 * float(i + 1) / log_lines.size()
-		draw_multiline_string(f, Vector2(20, ly), "· " + log_lines[i], HORIZONTAL_ALIGNMENT_LEFT, 330, 14, 2, Color(1, 1, 1, a))
+		draw_multiline_string(f, Vector2(20, ly), "· " + log_lines[i], HORIZONTAL_ALIGNMENT_LEFT, 290, 14, 2, Color(1, 1, 1, a))
 		ly += 44
 	# 미리 보기
 	if aim_id != "" and needs_ghost(aim_id) and hover_hex == ghost and card_range(aim_id, ghost):
@@ -1795,13 +1795,13 @@ func _draw() -> void:
 		fc.a = 1.0 - tt / 1.4
 		draw_string(f, fl["pos"] + Vector2(0, -30 * tt), fl["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, fc)
 	# 오른쪽 귀신 정보 (필드와 안 겹치게 945부터, 긴 글은 줄바꿈)
-	var x := 945.0
-	var W := 320.0
+	var x := 968.0
+	var W := 300.0
 	draw_string(f, Vector2(x, 34), "【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, W, 20)
 	draw_string(f, Vector2(x, 62), "체력 %s / %s" % [str(snappedf(ghost_hp, 0.1)), str(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
-	_draw_bar(Vector2(x + 140, 53), 175, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
+	_draw_bar(Vector2(x + 140, 53), 150, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
 	draw_string(f, Vector2(x, 86), "한 게이지 %d / %d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
-	_draw_bar(Vector2(x + 140, 77), 175, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
+	_draw_bar(Vector2(x + 140, 77), 150, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
 	var nt := []
 	for pn in cur_pattern.split("+"):
 		nt.append(PATTERN_TEXT.get(pn, ""))
@@ -1852,8 +1852,9 @@ func _draw() -> void:
 		ry += 24
 	if rooted:
 		draw_string(f, Vector2(x, ry + 6), "묶임: 한 턴 못 움직임", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.9, 0.5))
-	draw_string(f, Vector2(20, 545), "귀신: \"" + g["hint"] + "\"", HORIZONTAL_ALIGNMENT_LEFT, 1240, 17, Color(0.8, 0.8, 0.95))
-	draw_string(f, Vector2(20, 572), message, HORIZONTAL_ALIGNMENT_LEFT, 1240, 19)
+	# 판이 커져서 귀신 말과 알림은 왼쪽 아래로
+	var my := _wrap(f, 20, 420, 290, "귀신: \"" + g["hint"] + "\"", 15, Color(0.8, 0.8, 0.95))
+	_wrap(f, 20, my + 4, 290, message, 16, Color(1, 1, 1))
 	_paint_cards(f)
 	_draw_tip(f)
 
@@ -2403,7 +2404,7 @@ func _push_log() -> void:
 	if message == "" or (not log_lines.is_empty() and log_lines[-1] == message):
 		return
 	log_lines.append(message)
-	while log_lines.size() > 6:
+	while log_lines.size() > 4:
 		log_lines.pop_front()
 
 func predict_text(id: String) -> String:
@@ -2679,7 +2680,7 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 	var col: Color = GRADE_COLORS.get(grade, Color(0.85, 0.85, 0.95))
 	if boss:
 		col = Color(1.0, 0.55, 0.55)
-	var sc := 1.25 if boss else 1.0
+	var sc := (1.25 if boss else 1.0) * SIZE / 36.0
 	var pts := PackedVector2Array()
 	# 머리 반원
 	for i in 13:
@@ -2701,8 +2702,9 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 func _draw_player_shape(c: Vector2) -> void:
 	# Gemini가 그린 주인공 그림이 있으면 1.5배로, 발끝이 칸 가운데보다 살짝 아래에 오게
 	if player_tex != null:
-		var sz := player_tex.get_size() * 1.5
-		var feet := c + Vector2(0, 16)
+		var k := SIZE / 36.0
+		var sz := player_tex.get_size() * 1.5 * k
+		var feet := c + Vector2(0, 16 * k)
 		draw_texture_rect(player_tex, Rect2(feet - Vector2(sz.x / 2.0, sz.y), sz), false)
 		return
 	# 몸 (도포)
