@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 귀신 그림"
+const VERSION := "12-22 물건 귀신"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -2921,7 +2921,7 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 	var gt := _ghost_tex(boss)
 	if gt != null:
 		# 주인공과 같은 크기 비율, 우두머리는 1.25배, 둥둥 떠 있게 살짝 위아래로
-		var k := SIZE / 36.0 * 1.5   # 우두머리 그림은 원래 더 크게 그려져 있음
+		var k := SIZE / 36.0 * 1.5 * (1.3 if boss else 1.0)
 		var sz := gt.get_size() * k
 		var bob := sin(fx_clock * 2.2) * 2.0
 		var foot := c + Vector2(0, 14 * SIZE / 36.0 + bob)
