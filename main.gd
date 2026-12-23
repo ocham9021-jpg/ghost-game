@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-23 주인공 눈 통과판"
+const VERSION := "12-23 덱 더미 보기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -273,6 +273,7 @@ var player_atk_tex: Texture2D = null   # 공격 동작 4장 (가로로 이어 �
 var atk_anim_t := -1.0
 var atk_flip := false
 const ATK_FRAME_TIME := 0.09
+var pile_view := ""               # 덱/버린 카드 목록 보기: "draw" / "discard" / ""
 var info_on := ""                 # 눌러서 보는 정보: "ghost" / "minion" / ""
 var info_idx := -1
 var floor_tex: Texture2D = null   # 지금 싸움의 바닥 그림
@@ -466,6 +467,7 @@ func _draw_cards(n: int) -> void:
 			draw_pile = discard.duplicate()
 			discard.clear()
 			draw_pile.shuffle()
+			_float("버린 카드를 다시 섞음!", Vector2(560, 560), Color(1.0, 0.9, 0.5))
 		hand.append(draw_pile.pop_back())
 
 func _next_ghost(text: String) -> void:
@@ -1725,6 +1727,8 @@ func _build_battle_ui() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 	_btn("막기\n(행동1 + 한1)", Vector2(1030, 588), Vector2(110, 78), _on_block,
 		game_over or blocking or action_tokens < 1 or han_tokens < 1)
+	_btn("뽑을 덱\n%d" % draw_pile.size(), Vector2(308, 618), Vector2(64, 92), _on_pile.bind("draw"))
+	_btn("버린\n카드\n%d" % discard.size(), Vector2(958, 618), Vector2(64, 92), _on_pile.bind("discard"))
 	_btn("턴 끝", Vector2(1150, 588), Vector2(110, 78), _on_end_turn, game_over)
 	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(20, 636), Vector2(280, 34), _on_pick,
 		game_over or items_left.size() < 2)
@@ -1734,6 +1738,34 @@ func _build_battle_ui() -> void:
 	bb.toggle_mode = true
 	bb.set_pressed_no_signal(boost)
 	queue_redraw()
+
+func _on_pile(which: String) -> void:
+	pile_view = "" if pile_view == which else which
+	queue_redraw()
+
+func _draw_pile_view(f: Font) -> void:
+	if pile_view == "":
+		return
+	var src: Array = draw_pile if pile_view == "draw" else discard
+	var cnt := {}
+	for id in src:
+		cnt[id] = int(cnt.get(id, 0)) + 1
+	var ids := cnt.keys()
+	ids.sort_custom(func(a, b): return CARDS[a]["name"] < CARDS[b]["name"])
+	var h := 70.0 + maxf(1, ids.size()) * 26.0
+	var r := Rect2(470, 300 - h / 2.0, 340, h)
+	draw_rect(r, Color(0.08, 0.08, 0.12, 0.94))
+	draw_rect(r, Color(0.7, 0.7, 0.8), false, 2.0)
+	var title := ("뽑을 덱 %d장 (순서는 비밀)" if pile_view == "draw" else "버린 카드 %d장") % src.size()
+	draw_string(f, r.position + Vector2(16, 30), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+	if ids.is_empty():
+		draw_string(f, r.position + Vector2(16, 62), "비어 있어요", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.7, 0.75))
+	var y := r.position.y + 62
+	for id in ids:
+		var kc: Color = KIND_COLOR.get(CARDS[id].get("kind", ""), Color(0.9, 0.9, 0.9))
+		draw_string(f, Vector2(r.position.x + 16, y), "%s × %d" % [CARDS[id]["name"], cnt[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, kc)
+		y += 26
+	draw_string(f, Vector2(r.position.x + 16, r.end.y - 10), "아무 데나 누르면 닫혀요", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 0.6, 0.65))
 
 func _on_card(i: int) -> void:
 	if suppress_click:
@@ -1822,6 +1854,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 		return
 	if event is InputEventMouseButton and event.pressed:
+		if pile_view != "":
+			pile_view = ""
+			queue_redraw()
+			return
 		if event.button_index == MOUSE_BUTTON_RIGHT and aim >= 0:
 			aim = -1
 			message = "카드 고르기를 그만뒀어요"
@@ -2062,10 +2098,13 @@ func _draw() -> void:
 		fc.a = 1.0 - tt / 1.4
 		draw_string(f, fl["pos"] + Vector2(0, -30 * tt), fl["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, fc)
 	draw_string(f, Vector2(968, 34), "【%s】 %s" % [g["grade"], g["name"]], HORIZONTAL_ALIGNMENT_LEFT, 300, 20)
-	_draw_bar(Vector2(968, 48), 290, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
-	_draw_bar(Vector2(968, 62), 290, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
+	_draw_bar(Vector2(968, 48), 220, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
+	_draw_bar(Vector2(968, 66), 220, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
+	draw_string(f, Vector2(1194, 58), "체력 %s/%s" % [str(snappedf(ghost_hp, 0.1)), str(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 0.75, 0.75))
+	draw_string(f, Vector2(1194, 76), "한 %d/%d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.7, 1.0))
 	draw_string(f, Vector2(968, 96), "귀신·잡귀를 누르면 정보가 떠요", HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.65, 0.65, 0.7))
 	_draw_info_popup(f)
+	_draw_pile_view(f)
 	# 판이 커져서 귀신 말과 알림은 왼쪽 아래로
 	var my := _wrap(f, 20, 420, 290, "귀신: \"" + g["hint"] + "\"", 15, Color(0.8, 0.8, 0.95))
 	_wrap(f, 20, my + 4, 290, message, 16, Color(1, 1, 1))
