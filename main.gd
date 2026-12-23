@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-23 도트 2배"
+const VERSION := "12-23 도트 전부 2배"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -283,22 +283,24 @@ var floor_seed := 0
 var marks := {}                   # 표식 그림 (Gemini)
 
 # 칸 위에 표식 그림 하나 얹기 (그림이 없으면 false)
-func _mark(name: String, c: Vector2, sz: float, a := 1.0, rot := 0.0) -> bool:
+func _mark(name: String, c: Vector2, a := 1.0, rot := 0.0) -> bool:
 	if not marks.has(name):
 		return false
 	var t: Texture2D = marks[name]
+	var sz := t.get_size() * PX   # 도트 1칸 = 2px 고정
 	if rot != 0.0:
 		draw_set_transform(c, rot, Vector2.ONE)
-		draw_texture_rect(t, Rect2(Vector2(-sz, -sz) / 2.0, Vector2(sz, sz)), false, Color(1, 1, 1, a))
+		draw_texture_rect(t, Rect2(-sz / 2.0, sz), false, Color(1, 1, 1, a))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_texture_rect(t, Rect2(c - Vector2(sz, sz) / 2.0, Vector2(sz, sz)), false, Color(1, 1, 1, a))
+		draw_texture_rect(t, Rect2((c - sz / 2.0).round(), sz), false, Color(1, 1, 1, a))
 	return true
 var card_frames := {}             # 카드 틀 (Gemini)
 var card_icons := {}              # 카드 그림 (res://art/cards/<id>.png)
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 픽셀 그림이 번지지 않게
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR   # 바닥 그림을 이음매 없이 이어 붙이기
 	if ResourceLoader.exists("res://art/player.png"):
 		player_tex = load("res://art/player.png")
 	if ResourceLoader.exists("res://art/player_attack.png"):
@@ -1968,9 +1970,10 @@ func _draw() -> void:
 		if floor_tex != null:
 			# 칸마다 바닥 그림 한 장을 육각형으로 오려서 씌우고, 공격 칸은 색을 덮음
 			var uvs := PackedVector2Array()
-			var hc := hex_to_pixel(h)
+			var hc := hex_to_pixel(h).round()
 			for pt in pts:
-				uvs.append(Vector2((pt.x - hc.x) / (SIZE * sqrt(3.0)) + 0.5, (pt.y - hc.y) / (SIZE * 2.0) + 0.5))
+				# 도트 1칸 = 2px 고정. 칸이 그림(64px)보다 넓은 가장자리는 거울처럼 이어 붙임
+				uvs.append(Vector2((pt.x - hc.x) / (32.0 * PX) + 0.5, (pt.y - hc.y) / (32.0 * PX) + 0.5))
 			var ft := floor_tex
 			if floor_tex2 != null and posmod(h.x * 7 + h.y * 13 + h.x * h.y * 3 + floor_seed, 10) < 3:
 				ft = floor_tex2
@@ -1979,7 +1982,7 @@ func _draw() -> void:
 				draw_colored_polygon(pts, tint)
 		else:
 			draw_colored_polygon(pts, fill)
-		if stains.has(h) and _stain_fx() == "" and _mark("item_stain", hex_to_pixel(h).round(), 32 * PX, 0.9):
+		if stains.has(h) and _stain_fx() == "" and _mark("item_stain", hex_to_pixel(h).round(), 0.9):
 			pass
 		elif stains.has(h) and _stain_fx() == "":
 			var sc := hex_to_pixel(h)
@@ -1994,22 +1997,23 @@ func _draw() -> void:
 		if h in sweep_next:
 			draw_polyline(inner, Color(1.0, 0.6, 0.2, 0.8), 2.0)
 		if mks.size() == 1:
-			_mark(mks[0], hex_to_pixel(h), SIZE * (0.8 if mks[0] == "mark_arrow" else 0.95), 0.85, sweep_rot if mks[0] == "mark_arrow" else 0.0)
+			_mark(mks[0], hex_to_pixel(h).round(), 0.85, sweep_rot if mks[0] == "mark_arrow" else 0.0)
 		elif mks.size() > 1:
-			var msz := SIZE * (0.62 if mks.size() == 2 else 0.5)
-			var gapx := msz * 0.95
-			var x0 := -gapx * (mks.size() - 1) / 2.0
-			for mi in mks.size():
+			# 표식 크기는 그대로 두고 자리만 나눔: 2개면 옆으로, 3개면 위 2개 + 아래 1개
+			var spots: Array[Vector2] = [Vector2(-16, 0), Vector2(16, 0)]
+			if mks.size() > 2:
+				spots = [Vector2(-16, -14), Vector2(16, -14), Vector2(0, 18)]
+			for mi in mini(mks.size(), spots.size()):
 				var mn: String = mks[mi]
-				_mark(mn, hex_to_pixel(h) + Vector2(x0 + gapx * mi, 0), msz, 0.9, sweep_rot if mn == "mark_arrow" else 0.0)
+				_mark(mn, hex_to_pixel(h).round() + spots[mi], 0.9, sweep_rot if mn == "mark_arrow" else 0.0)
 		if aim_id != "" and card_range(aim_id, h):
 			draw_colored_polygon(hex_points(h, 7.0), Color(aim_col.r, aim_col.g, aim_col.b, 0.25))
 			draw_polyline(inner, aim_col, 4.0)
 		elif aim_id == "" and dist(h, player) == 1 and can_move() and h != ghost and h in cells and not game_over:
 			draw_polyline(inner, Color(0.3, 0.95, 0.5), 4.0)
-			_mark("mark_move", hex_to_pixel(h), SIZE * 0.45, 0.7)
+			_mark("mark_move", hex_to_pixel(h).round(), 0.7)
 		if ropes.has(h):
-			if not _mark("item_rope", hex_to_pixel(h).round(), 32 * PX):
+			if not _mark("item_rope", hex_to_pixel(h).round()):
 				draw_polyline(inner, Color(0.95, 0.95, 0.8), 2.0)
 			draw_string(f, hex_to_pixel(h) + Vector2(-6, 6), str(ropes[h]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
 	var sfx := _stain_fx()
@@ -2039,7 +2043,7 @@ func _draw() -> void:
 		draw_arc(mc, 13, 0, TAU, 24, Color(1, 0.85, 0.4), 2.0)
 	for t in talismans:
 		var tc := hex_to_pixel(t)
-		if _mark("item_talisman", tc.round(), 32 * PX):
+		if _mark("item_talisman", tc.round()):
 			continue
 		draw_rect(Rect2(tc - Vector2(7, 12), Vector2(14, 24)), Color(0.95, 0.9, 0.6))
 		draw_line(tc + Vector2(0, -8), tc + Vector2(0, 8), Color(0.8, 0.1, 0.1), 2.0)
