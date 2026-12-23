@@ -14,3 +14,7 @@ window/stretch/aspect="keep"
 [gui]
 
 theme/custom_font="res://KoreanFont.ttf"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0

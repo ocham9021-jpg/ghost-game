@@ -2971,7 +2971,8 @@ func _draw_player_shape(c: Vector2) -> void:
 		var fw := player_atk_tex.get_width() / 4.0
 		var fh := float(player_atk_tex.get_height())
 		var ka := SIZE / 36.0
-		var asz := Vector2(fw, fh) * 1.5 * ka
+		var hk := (player_tex.get_height() / fh) if player_tex != null else 1.0   # 서 있는 그림과 키를 맞춤
+		var asz := Vector2(fw, fh) * 1.5 * ka * hk
 		var afeet := c + Vector2(0, 16 * ka)
 		var src := Rect2(fw * fi, 0, fw, fh)
 		# 왼쪽을 볼 때는 발 위치를 기준으로 좌우를 뒤집어 그림
