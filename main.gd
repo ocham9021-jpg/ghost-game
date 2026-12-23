@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-22 물건 귀신"
+const VERSION := "12-23 공격 동작"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -269,6 +269,10 @@ var winning := false             # 이긴 뒤 잠깐 화면에 머무는 중
 var win_start := 0.0
 
 var player_tex: Texture2D = null
+var player_atk_tex: Texture2D = null   # 공격 동작 4장 (가로로 이어 붙인 그림)
+var atk_anim_t := -1.0
+var atk_flip := false
+const ATK_FRAME_TIME := 0.09
 var info_on := ""                 # 눌러서 보는 정보: "ghost" / "minion" / ""
 var info_idx := -1
 var floor_tex: Texture2D = null   # 지금 싸움의 바닥 그림
@@ -295,6 +299,8 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 픽셀 그림이 번지지 않게
 	if ResourceLoader.exists("res://art/player.png"):
 		player_tex = load("res://art/player.png")
+	if ResourceLoader.exists("res://art/player_attack.png"):
+		player_atk_tex = load("res://art/player_attack.png")
 	for fk in ["attack", "soothe", "ally", "skill"]:
 		var fp := "res://art/cards/frame_%s.png" % fk
 		if ResourceLoader.exists(fp):
@@ -1422,6 +1428,10 @@ func _play_card(idx: int, h: Vector2i) -> void:
 	if not can_afford(id):
 		message = "토큰이 모자라요"
 		return
+	if CARDS[id]["type"] == "attack":
+		# 공격 동작 (Gemini 4장): 겨누는 칸 쪽을 보게 좌우를 뒤집음
+		atk_anim_t = 0.0
+		atk_flip = hex_to_pixel(h).x < hex_to_pixel(player).x
 	var used := true
 	match id:
 		"bell":
@@ -2612,6 +2622,11 @@ func _process(delta: float) -> void:
 			tip_idx = hold_idx
 			suppress_click = true
 			queue_redraw()
+	if atk_anim_t >= 0.0:
+		atk_anim_t += delta
+		if atk_anim_t > ATK_FRAME_TIME * 4.5:
+			atk_anim_t = -1.0
+		queue_redraw()
 	if mode == "battle" and not game_over:
 		queue_redraw()   # 귀신 그림이 둥둥 떠 있게
 	if floats.is_empty():
@@ -2951,6 +2966,19 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 
 func _draw_player_shape(c: Vector2) -> void:
 	# Gemini가 그린 주인공 그림이 있으면 1.5배로, 발끝이 칸 가운데보다 살짝 아래에 오게
+	if player_atk_tex != null and atk_anim_t >= 0.0:
+		var fi := mini(int(atk_anim_t / ATK_FRAME_TIME), 3)
+		var fw := player_atk_tex.get_width() / 4.0
+		var fh := float(player_atk_tex.get_height())
+		var ka := SIZE / 36.0
+		var asz := Vector2(fw, fh) * 1.5 * ka
+		var afeet := c + Vector2(0, 16 * ka)
+		var src := Rect2(fw * fi, 0, fw, fh)
+		# 왼쪽을 볼 때는 발 위치를 기준으로 좌우를 뒤집어 그림
+		draw_set_transform(afeet, 0.0, Vector2(-1.0 if atk_flip else 1.0, 1.0))
+		draw_texture_rect_region(player_atk_tex, Rect2(Vector2(-asz.x / 2.0, -asz.y), asz), src)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	if player_tex != null:
 		var k := SIZE / 36.0
 		var sz := player_tex.get_size() * 1.5 * k
