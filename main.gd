@@ -29,7 +29,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-23 공격 동작"
+const VERSION := "12-23 눈 2x2"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -2971,7 +2971,7 @@ func _draw_player_shape(c: Vector2) -> void:
 		var fw := player_atk_tex.get_width() / 4.0
 		var fh := float(player_atk_tex.get_height())
 		var ka := SIZE / 36.0
-		var hk := (player_tex.get_height() / fh) if player_tex != null else 1.0   # 서 있는 그림과 키를 맞춤
+		var hk := 46.0 / fh   # 서 있는 그림과 같은 화면 키
 		var asz := Vector2(fw, fh) * 1.5 * ka * hk
 		var afeet := c + Vector2(0, 16 * ka)
 		var src := Rect2(fw * fi, 0, fw, fh)
@@ -2982,7 +2982,7 @@ func _draw_player_shape(c: Vector2) -> void:
 		return
 	if player_tex != null:
 		var k := SIZE / 36.0
-		var sz := player_tex.get_size() * 1.5 * k
+		var sz := player_tex.get_size() * 1.5 * k * (46.0 / player_tex.get_height())   # 화면 키는 예전 그림(46칸)에 맞춤
 		var feet := c + Vector2(0, 16 * k)
 		draw_texture_rect(player_tex, Rect2(feet - Vector2(sz.x / 2.0, sz.y), sz), false)
 		return
