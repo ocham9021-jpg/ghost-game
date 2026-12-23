@@ -5,6 +5,7 @@ const KFONT := preload("res://KoreanFont.ttf")
 # 매 턴 덱에서 2장 뽑기 (패 최대 4장), 덱은 최대 10장
 
 const SIZE := 41.0
+const PX := 2.0   # 도트 1칸 = 화면 2px (모든 그림 공통)
 const RADIUS := 4
 const CENTER := Vector2(640, 292)
 const DIRS := [Vector2i(1,0), Vector2i(1,-1), Vector2i(0,-1), Vector2i(-1,0), Vector2i(-1,1), Vector2i(0,1)]
@@ -29,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-23 덱 더미 보기"
+const VERSION := "12-23 도트 2배"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1119,13 +1120,13 @@ func _draw_obstacles() -> void:
 		if obstacle_tex.has(ob["kind"]):
 			var t: Texture2D = obstacle_tex[ob["kind"]]
 			var ts := t.get_size()
-			# 규칙: 그림 폭은 차지한 칸 폭을 넘지 않음, 높이는 칸 3개까지
-			var ww := w
-			var h := ww * ts.y / ts.x
-			if h > SIZE * 3.0:
-				h = SIZE * 3.0
-				ww = h * ts.x / ts.y
-			r = Rect2(bottom - Vector2(ww / 2.0, h), Vector2(ww, h))
+			# 규칙: 도트 1칸 = 2px. 2배로 하면 차지한 칸보다 넓은 그림(나무·담)만 새 그림이 올 때까지 폭에 맞춰 줄임
+			var ww := ts.x * PX
+			var h := ts.y * PX
+			if ww > (maxx - minx) + SIZE * sqrt(3.0) + 2.0:
+				ww = w
+				h = ww * ts.y / ts.x
+			r = Rect2((bottom - Vector2(ww / 2.0, h)).round(), Vector2(ww, h))
 		else:
 			r = Rect2(bottom - Vector2(w / 2.0, SIZE * 1.6), Vector2(w, SIZE * 1.6))
 		var a := 1.0
@@ -1978,7 +1979,7 @@ func _draw() -> void:
 				draw_colored_polygon(pts, tint)
 		else:
 			draw_colored_polygon(pts, fill)
-		if stains.has(h) and _stain_fx() == "" and _mark("item_stain", hex_to_pixel(h), SIZE * 1.1, 0.9):
+		if stains.has(h) and _stain_fx() == "" and _mark("item_stain", hex_to_pixel(h).round(), 32 * PX, 0.9):
 			pass
 		elif stains.has(h) and _stain_fx() == "":
 			var sc := hex_to_pixel(h)
@@ -2008,7 +2009,7 @@ func _draw() -> void:
 			draw_polyline(inner, Color(0.3, 0.95, 0.5), 4.0)
 			_mark("mark_move", hex_to_pixel(h), SIZE * 0.45, 0.7)
 		if ropes.has(h):
-			if not _mark("item_rope", hex_to_pixel(h), SIZE * 1.1):
+			if not _mark("item_rope", hex_to_pixel(h).round(), 32 * PX):
 				draw_polyline(inner, Color(0.95, 0.95, 0.8), 2.0)
 			draw_string(f, hex_to_pixel(h) + Vector2(-6, 6), str(ropes[h]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
 	var sfx := _stain_fx()
@@ -2023,10 +2024,9 @@ func _draw() -> void:
 		if minion_tex == null and ResourceLoader.exists("res://art/ghosts/minion.png"):
 			minion_tex = load("res://art/ghosts/minion.png")
 		if minion_tex != null:
-			var mk2 := SIZE / 36.0 * 1.5
-			var msz := minion_tex.get_size() * mk2
+			var msz := minion_tex.get_size() * PX
 			var mb := sin(fx_clock * 3.0 + mc2.x * 0.05) * 1.5
-			draw_texture_rect(minion_tex, Rect2(mc2 + Vector2(-msz.x / 2.0, 10 * SIZE / 36.0 - msz.y + mb), msz), false)
+			draw_texture_rect(minion_tex, Rect2((mc2 + Vector2(-msz.x / 2.0, 10 * SIZE / 36.0 - msz.y + mb)).round(), msz), false)
 		else:
 			var tri := PackedVector2Array([mc2 + Vector2(0, -12), mc2 + Vector2(11, 9), mc2 + Vector2(-11, 9)])
 			draw_colored_polygon(tri, Color(0.62, 0.55, 0.78))
@@ -2039,7 +2039,7 @@ func _draw() -> void:
 		draw_arc(mc, 13, 0, TAU, 24, Color(1, 0.85, 0.4), 2.0)
 	for t in talismans:
 		var tc := hex_to_pixel(t)
-		if _mark("item_talisman", tc, SIZE * 1.0):
+		if _mark("item_talisman", tc.round(), 32 * PX):
 			continue
 		draw_rect(Rect2(tc - Vector2(7, 12), Vector2(14, 24)), Color(0.95, 0.9, 0.6))
 		draw_line(tc + Vector2(0, -8), tc + Vector2(0, 8), Color(0.8, 0.1, 0.1), 2.0)
@@ -2974,12 +2974,11 @@ func _ghost_tex(boss: bool) -> Texture2D:
 func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 	var gt := _ghost_tex(boss)
 	if gt != null:
-		# 주인공과 같은 크기 비율, 우두머리는 1.25배, 둥둥 떠 있게 살짝 위아래로
-		var k := SIZE / 36.0 * 1.5 * (1.3 if boss else 1.0)
-		var sz := gt.get_size() * k
+		# 도트 1칸 = 2px (우두머리도 같음, 크게 하려면 그림 칸수를 늘림), 둥둥 떠 있게 살짝 위아래로
+		var sz := gt.get_size() * PX
 		var bob := sin(fx_clock * 2.2) * 2.0
 		var foot := c + Vector2(0, 14 * SIZE / 36.0 + bob)
-		draw_texture_rect(gt, Rect2(foot - Vector2(sz.x / 2.0, sz.y), sz), false)
+		draw_texture_rect(gt, Rect2((foot - Vector2(sz.x / 2.0, sz.y)).round(), sz), false)
 		return
 	var col: Color = GRADE_COLORS.get(grade, Color(0.85, 0.85, 0.95))
 	if boss:
@@ -3004,26 +3003,25 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 	draw_circle(c + Vector2(5, -4) * sc, 2.5 * sc, Color(0.1, 0.1, 0.15))
 
 func _draw_player_shape(c: Vector2) -> void:
-	# Gemini가 그린 주인공 그림이 있으면 1.5배로, 발끝이 칸 가운데보다 살짝 아래에 오게
+	# Gemini가 그린 주인공 그림이 있으면 2배로, 발끝이 칸 가운데보다 살짝 아래에 오게
 	if player_atk_tex != null and atk_anim_t >= 0.0:
 		var fi := mini(int(atk_anim_t / ATK_FRAME_TIME), 3)
 		var fw := player_atk_tex.get_width() / 4.0
 		var fh := float(player_atk_tex.get_height())
 		var ka := SIZE / 36.0
-		var hk := 46.0 / fh   # 서 있는 그림과 같은 화면 키
-		var asz := Vector2(fw, fh) * 1.5 * ka * hk
-		var afeet := c + Vector2(0, 16 * ka)
+		var asz := Vector2(fw, fh) * PX
+		var afeet := (c + Vector2(0, 16 * ka)).round()
 		var src := Rect2(fw * fi, 0, fw, fh)
 		# 왼쪽을 볼 때는 발 위치를 기준으로 좌우를 뒤집어 그림
 		draw_set_transform(afeet, 0.0, Vector2(-1.0 if atk_flip else 1.0, 1.0))
-		draw_texture_rect_region(player_atk_tex, Rect2(Vector2(-asz.x / 2.0, -asz.y), asz), src)
+		draw_texture_rect_region(player_atk_tex, Rect2(Vector2(-asz.x / 2.0, -asz.y).round(), asz), src)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	if player_tex != null:
 		var k := SIZE / 36.0
-		var sz := player_tex.get_size() * 1.5 * k * (46.0 / player_tex.get_height())   # 화면 키는 예전 그림(46칸)에 맞춤
+		var sz := player_tex.get_size() * PX
 		var feet := c + Vector2(0, 16 * k)
-		draw_texture_rect(player_tex, Rect2(feet - Vector2(sz.x / 2.0, sz.y), sz), false)
+		draw_texture_rect(player_tex, Rect2((feet - Vector2(sz.x / 2.0, sz.y)).round(), sz), false)
 		return
 	# 몸 (도포)
 	var body := PackedVector2Array([c + Vector2(-9, 14), c + Vector2(9, 14), c + Vector2(6, -2), c + Vector2(-6, -2)])
