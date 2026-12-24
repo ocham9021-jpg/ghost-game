@@ -16,7 +16,7 @@ const COPY_MAX := 3
 const HAND_MAX := 4
 const DRAW_PER_TURN := 4
 const HAN_PER_TURN := 1          # 2턴마다 1개
-const ITEMS := ["실과 바늘", "새 옷", "천 조각", "한지", "맑은 물", "숫돌"]
+const ITEMS := ["실과 바늘", "새 옷", "천 조각", "한지", "맑은 물", "숫돌", "볏짚", "새끼줄", "벼루", "인주"]
 const REACT := {"좋음": {"chance": 70, "amount": 3}, "보통": {"chance": 50, "amount": 1}, "나쁨": {"chance": 25, "amount": 1}}
 const OUTCOMES := [-2, -1, 0, 2, 3]
 const OUTCOME_DIST := {"좋음": [50, 30, 15, 5, 0], "보통": [15, 35, 30, 15, 5], "나쁨": [5, 15, 30, 30, 20]}
@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-24 귀신 둘"
+const VERSION := "12-24 짚신과 붓"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -81,7 +81,7 @@ const GHOST_CARDS := {
 const GHOST_CARD_ORDER := ["g_sweep", "g_thrust", "g_fork", "g_follow", "g_flame", "g_rain", "g_star", "g_far", "g_stain", "g_reflect", "g_quick", "g_charge", "g_brush"]
 const KIND_LABEL := {"원": "원(遠)", "근": "근(近)", "진": "진(陣)"}
 const KIND_COLOR := {"원": Color(0.45, 0.8, 1.0), "근": Color(1.0, 0.6, 0.3), "진": Color(0.95, 0.82, 0.3)}
-const PAT_NAME := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "drop": "빗방울", "star": "별", "far": "바깥 고리", "charge": "모으기", "blast": "터뜨리기", "sweep": "쓸기", "rest": "쉼"}
+const PAT_NAME := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "drop": "빗방울", "star": "별", "far": "바깥 고리", "charge": "모으기", "blast": "터뜨리기", "sweep": "쓸기", "rest": "쉼", "stamp": "먹물"}
 var CARDS := {}
 const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror", "silver", "talisman", "rope",
 	"incense", "lullaby", "soulbell", "scissors", "altar", "cup", "breath"]
@@ -118,7 +118,32 @@ const GHOSTS := [
 	 "patterns": ["sweep", "line", "double", "chase", "charge"], "speed": 1, "reflect": false, "cut": true,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "숫돌",
 	 "hint": "...다 잘라 버릴 거야... 아무도 날 쓰지 않아... 녹만 슬어 가... 날만 다시 세울 수 있다면..."},
+	# --- 둘이 같이 다니는 귀신 (PAIRS). 체력·한은 PAIR_RATE 만큼 줄어서 나옴 ---
+	# 짚신: 서로에게 다가가고, 붙으면 공격 칸이 늘어남. 한쪽의 한을 풀면 다른 쪽도 한이 줄어듦
+	{"name": "짚신 왼짝", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 7,
+	 "resist": {"원": 1.5, "근": 1.0, "진": 0.5},
+	 "patterns": ["ring", "line", "drop"], "speed": 1, "reflect": false, "mate": true,
+	 "react": {"달래기": "보통", "사연 묻기": "나쁨", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "볏짚",
+	 "hint": "...내 짝은 어디 있어... 혼자서는 걸을 수가 없어... 밑이 다 해졌어, 볏짚이라도 덧대면..."},
+	{"name": "짚신 오른짝", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 7,
+	 "resist": {"원": 0.5, "근": 1.5, "진": 1.0},
+	 "patterns": ["ring", "drop", "line"], "speed": 1, "reflect": false, "mate": true,
+	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "보통", "아이템 주기": "나쁨"}, "item": "새끼줄",
+	 "hint": "...왼짝아, 거기 있니... 끈이 끊어져서 못 가겠어... 다시 묶을 줄만 있으면..."},
+	# 붓과 문서: 붓이 먹물을 남기고, 문서가 다음 턴에 그 칸을 침
+	{"name": "거짓을 쓴 붓", "grade": "縛", "han": "억울", "hp": 10.0, "han_max": 7,
+	 "resist": {"원": 1.0, "근": 1.5, "진": 0.5},
+	 "patterns": ["line", "ring", "drop"], "speed": 1, "reflect": false, "ink": true,
+	 "react": {"달래기": "나쁨", "사연 묻기": "좋음", "타이르기": "보통", "아이템 주기": "보통"}, "item": "벼루",
+	 "hint": "...내가 쓰고 싶어서 쓴 게 아니야... 시키는 대로 적었을 뿐인데... 먹을 새로 갈아 바르게 쓰고 싶어..."},
+	{"name": "구겨진 문서", "grade": "縛", "han": "억울", "hp": 10.0, "han_max": 7,
+	 "resist": {"원": 0.5, "근": 1.0, "진": 1.5},
+	 "patterns": ["line", "ring"], "speed": 1, "reflect": false, "stamp": true,
+	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "인주",
+	 "hint": "...여기 적힌 건 다 거짓말이야... 도장이 찍히면 진짜가 되는 줄 알았어... 붉은 도장을 다시 제대로..."},
 ]
+# 같이 나오는 짝 (GHOSTS 번호)
+const PAIRS := [[6, 7], [8, 9]]
 
 var cells: Array[Vector2i] = []      # 걸을 수 있는 칸 (장애물 칸은 빠짐)
 var all_cells: Array[Vector2i] = []  # 판 전체 칸
@@ -277,7 +302,9 @@ var foe_defs: Array = []         # 이번 싸움에 나올 귀신들
 var foes: Array = []
 var cur := 0
 var foe_end := ""                # 이 귀신이 어떻게 끝났는지 ("" 이면 아직 싸우는 중)
-const PAIR_RATE := 0.6           # 둘일 때 체력·한 비율
+var inks: Array[Vector2i] = []       # 붓이 이번에 남긴 먹물 (다음 턴에 문서가 침)
+var ink_now: Array[Vector2i] = []    # 지금 문서가 치는 먹물 칸
+const PAIR_RATE := 0.7           # 둘일 때 체력·한 비율
 const PAIR_TILES := 4            # 둘일 때 한 귀신이 노리는 칸 수 (추적은 규칙이 달라서 그대로)
 var reward_text := ""
 var winning := false             # 이긴 뒤 잠깐 화면에 머무는 중
@@ -298,6 +325,9 @@ var marks := {}                   # 표식 그림 (Gemini)
 
 # 칸 위에 표식 그림 하나 얹기 (그림이 없으면 false)
 func _mark(name: String, c: Vector2, a := 1.0, rot := 0.0) -> bool:
+	if name == "mark_ink" and not marks.has(name):
+		draw_circle(c, 11, Color(0.05, 0.04, 0.09, 0.8 * a))
+		return true
 	if not marks.has(name):
 		return false
 	var t: Texture2D = marks[name]
@@ -323,7 +353,7 @@ func _ready() -> void:
 		var fp := "res://art/cards/frame_%s.png" % fk
 		if ResourceLoader.exists(fp):
 			card_frames[fk] = load(fp)
-	for mk in ["mark_danger", "mark_charge", "mark_chase", "mark_arrow", "mark_move", "item_stain", "item_talisman", "item_rope"]:
+	for mk in ["mark_danger", "mark_charge", "mark_chase", "mark_arrow", "mark_move", "mark_ink", "item_stain", "item_talisman", "item_rope"]:
 		var mp := "res://art/marks/%s.png" % mk
 		if ResourceLoader.exists(mp):
 			marks[mk] = load(mp)
@@ -478,6 +508,13 @@ func _foe_done(text: String, how: String) -> void:
 	sweep_left = 0
 	chase_on = false
 	info_on = ""
+	var mt := -1
+	if how == "한 풀기" and g.get("mate", false):
+		for i in _foe_ids():
+			mt = i
+	if mt >= 0 and int(foes[mt]["han_gauge"]) > 1:
+		foes[mt]["han_gauge"] = int(foes[mt]["han_gauge"]) - 1
+		text += " 짝의 소식을 들은 다른 짚신도 한 -1."
 	if _foe_ids().is_empty():
 		_next_ghost(text)
 		return
@@ -502,12 +539,44 @@ func _bump(to: Vector2i) -> bool:
 # 모든 귀신의 다음 공격을 정하고, 피할 칸이 남는지 확인
 func _plan_all() -> void:
 	var me := cur
+	ink_now = inks.duplicate()
+	inks.clear()
 	for i in _foe_ids():
 		_use_foe(i)
 		_plan_attack()
 	_use_foe(me)
 	_keep_safe_tile()
+	_drop_ink()
 	was_in_danger = _in_danger(player)
+
+# 붓: 내 자리와 옆 칸에 먹물을 남김. 문서가 없으면 안 남김
+func _drop_ink() -> void:
+	var brush := false
+	var paper := false
+	for i in _foe_ids():
+		brush = brush or bool(_foe(i, "g").get("ink", false))
+		paper = paper or bool(_foe(i, "g").get("stamp", false))
+	if not (brush and paper):
+		return
+	inks.append(player)
+	var near: Array[Vector2i] = []
+	for d in DIRS:
+		if player + d in cells:
+			near.append(player + d)
+	near.shuffle()
+	inks.append_array(near.slice(0, 4))
+
+# 짚신: 살아 있는 짝의 번호, 없으면 -1
+func _mate() -> int:
+	if g.get("mate", false):
+		for i in _foe_ids():
+			if i != cur:
+				return i
+	return -1
+
+func _bonded() -> bool:
+	var m := _mate()
+	return m >= 0 and dist(ghost, _foe(m, "ghost")) == 1
 
 # 둘 다 공격할 때: 걸어서 갈 수 있는 안전한 칸이 꼭 하나는 남게 함
 # (추적이 있으면 두 걸음 안, 없으면 한 걸음 안)
@@ -554,7 +623,10 @@ func _start_battle() -> void:
 	reward_opts.clear()
 	if foe_defs.is_empty():
 		foe_defs = [g]
+	inks.clear(); ink_now.clear()
 	var starts := [Vector2i(2, -1)] if foe_defs.size() == 1 else [Vector2i(2, -2), Vector2i(2, 1)]
+	if foe_defs[0].get("mate", false):
+		starts = [Vector2i(0, -3), Vector2i(1, 2)]   # 짚신은 서로 멀리 떨어져서 시작
 	foes.clear()
 	for fi in foe_defs.size():
 		var fd: Dictionary = foe_defs[fi]
@@ -1082,6 +1154,10 @@ func _plan_attack() -> void:
 		if sweep_left > 0:
 			sweep_next = _sweep_tiles(sweep_t + 1)
 		slots -= 1
+	# 문서: 지난 턴 먹물이 있으면 그 칸을 치고, 자기 공격도 조금(3칸) 함
+	if g.get("stamp", false) and not ink_now.is_empty():
+		names.append("stamp")
+		danger.append_array(ink_now)
 	for k in slots:
 		var p: String = _pick_pat(pattern + k, last_step)
 		names.append(p)
@@ -1106,7 +1182,10 @@ func _plan_attack() -> void:
 				if _is_pair() and p != "chase" and _foe_ids().size() > 1:
 					# 둘 다 공격하는 대신 한 귀신이 노리는 칸은 적게 (내 쪽 칸부터)
 					tiles.sort_custom(func(a, b): return dist(a, player) < dist(b, player))
-					tiles = tiles.slice(0, PAIR_TILES + (2 if angry else 0))
+					var cap := PAIR_TILES + (2 if angry else 0) + (1 if _bonded() else 0)
+					if g.get("stamp", false):
+						cap = 4 if angry else 3   # 먹물이 없으면 이것만 남아서 약해짐
+					tiles = tiles.slice(0, cap)
 				for h in tiles:
 					if not (h in danger):
 						danger.append(h)
@@ -1217,7 +1296,7 @@ func _floor_key() -> String:
 	var nm: String = g["name"]
 	if node_type == "boss":
 		return "shrine_stone"
-	for pair in [["우산", "rain_yard"], ["인형", "attic"], ["부채", "scorched"], ["항아리", "jar_yard"], ["거울", "maru"], ["가위", "sewing"]]:
+	for pair in [["우산", "rain_yard"], ["인형", "attic"], ["부채", "scorched"], ["항아리", "jar_yard"], ["거울", "maru"], ["가위", "sewing"], ["짚신", "jar_yard"], ["붓", "maru"], ["문서", "maru"]]:
 		if pair[0] in nm:
 			return pair[1]
 	return "jar_yard"
@@ -1563,9 +1642,23 @@ func _foe_move() -> void:
 		rooted = false
 		battle_log.append("%d턴 귀신: 묶여서 못 움직임 (%s)" % [turn, tile_name(ghost)])
 	else:
+		var mate := _mate()
 		for step in int(g["speed"]):
 			var best := ghost
-			if dist(player, ghost) <= int(g.get("keep", 2)):
+			if mate >= 0:
+				# 짚신: 나 대신 짝에게 다가감. 붙으면 둘이 떨어지지 않게 나에게 옴
+				var mpos: Vector2i = _foe(mate, "ghost")
+				var together := dist(ghost, mpos) <= 1
+				for d in DIRS:
+					var h: Vector2i = ghost + d
+					if not (h in cells) or h == player or not _ghost_can_enter(h):
+						continue
+					if together:
+						if dist(h, mpos) == 1 and dist(h, player) < dist(best, player) and dist(ghost, player) > 1:
+							best = h
+					elif dist(h, mpos) < dist(best, mpos):
+						best = h
+			elif dist(player, ghost) <= int(g.get("keep", 2)):
 				# 가까이 왔으면 멈추지 않고 옆으로 한 칸 돌기 (첫 걸음만)
 				if step > 0:
 					break
@@ -1695,7 +1788,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 					if _alive():
 						if _foe_at(away) >= 0:
 							_bump(away)
-						elif away in cells and (not _is_pair() or _minion_at(away) < 0):
+						elif away in cells and _minion_at(away) < 0:
 							ghost = away
 							message += " 귀신을 밀어냈어요"
 					bells.append(message)
@@ -2253,6 +2346,8 @@ func _draw() -> void:
 				mks.append("mark_chase")
 			else:
 				mks.append("mark_danger")
+		if h in inks and not game_over:
+			mks.append("mark_ink")
 		if wz.has(h):
 			mks.append("mark_charge")
 		if nz.has(h):
@@ -2542,11 +2637,9 @@ func _enter_node(fl: int, i: int) -> void:
 			foe_defs = [g]
 			_show_deck_screen()
 		"pair":
-			var two := [GHOSTS[0], GHOSTS[1], GHOSTS[3], GHOSTS[4]]
-			two.shuffle()
 			foe_defs = []
-			for k in 2:
-				var fd: Dictionary = two[k].duplicate(true)
+			for k in PAIRS.pick_random():
+				var fd: Dictionary = GHOSTS[k].duplicate(true)
 				fd["hp"] = float(fd["hp"]) * PAIR_RATE
 				fd["han_max"] = roundi(int(fd["han_max"]) * PAIR_RATE)
 				foe_defs.append(fd)
@@ -3299,7 +3392,7 @@ func _stain_penalty() -> void:
 const GRADE_COLORS := {"念": Color(0.75, 0.75, 0.78), "縛": Color(0.85, 0.9, 1.0), "怨": Color(1.0, 0.78, 0.78), "惡": Color(0.85, 0.5, 0.5), "神": Color(1.0, 0.9, 0.5)}
 
 # 귀신 그림 (Gemini). 이름에 들어간 말로 찾음
-const GHOST_ART := [["우산", "umbrella"], ["인형", "doll"], ["부채", "fan"], ["항아리", "jar"], ["가위", "scissors"], ["거울", "mirror"]]
+const GHOST_ART := [["우산", "umbrella"], ["인형", "doll"], ["부채", "fan"], ["항아리", "jar"], ["가위", "scissors"], ["거울", "mirror"], ["왼짝", "shoe_left"], ["오른짝", "shoe_right"], ["붓", "brush"], ["문서", "paper"]]
 var ghost_tex_cache := {}
 var minion_tex: Texture2D = null
 
@@ -3535,6 +3628,12 @@ func _draw_info_popup(f: Font) -> void:
 			lines.append(["원(遠) 공격을 되돌림 (내 체력 -1)", Color(1, 0.5, 0.5), 13])
 		if bool(g.get("crack", false)):
 			lines.append(["세 번 맞으면 깨져서 주변에 얼룩", Color(0.7, 0.85, 1), 13])
+		if g.get("mate", false):
+			lines.append(["짝에게 다가감. 붙으면 같이 다니며 공격 칸 +1" + (" (지금 붙어 있음!)" if _bonded() else ""), Color(1, 0.8, 0.55), 13])
+		if g.get("ink", false):
+			lines.append(["먹물을 남김. 다음 턴에 문서가 그 칸을 침", Color(0.75, 0.75, 1), 13])
+		if g.get("stamp", false):
+			lines.append(["먹물 칸을 침. 붓이 없으면 약해짐", Color(0.75, 0.75, 1), 13])
 		if bool(g.get("cut", false)):
 			lines.append(["금줄을 끊고 지나감", Color(1, 0.75, 0.5), 13])
 		if rooted:
