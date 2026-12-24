@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-24 한지 지도"
+const VERSION := "12-24 큰 배경"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -520,9 +520,12 @@ func _draw_rod(y: float) -> void:
 		draw_texture_rect_region(t, Rect2(x, y, w * PX, h), Rect2(e, 0, w, t.get_height()))
 		x += w * PX
 
-# 종이에 스민 먹그림
-func _draw_ink_art(id: String, at: Vector2, a := 0.5) -> void:
-	_draw_dot(id, at, Color(1, 1, 1, a))
+# 종이에 스민 큰 먹그림 풍경: 먼 산줄기, 구름, 앞쪽 강과 마을과 소나무
+func _draw_land() -> void:
+	for part in [["land_far", Vector2(24, 32), 0.3], ["cloud_big", Vector2(832, 44), 0.45], ["land_near", Vector2(24, 32), 0.42]]:
+		var t := _mtex(part[0])
+		if t != null:
+			draw_texture_rect(t, Rect2(part[1], t.get_size() * PX), false, Color(1, 1, 1, part[2]))
 
 func _txt(f: Font, at: Vector2, t: String, sz: int, col := INK, w := -1.0, al := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	draw_string(f, at, t, al, w, sz, col)
@@ -2514,8 +2517,7 @@ func _draw() -> void:
 		return
 	if mode == "reward":
 		_draw_scroll()
-		_draw_ink_art("mountain", Vector2(300, 590), 0.5)
-		_draw_ink_art("cloud", Vector2(1020, 580), 0.5)
+		_draw_land()
 		draw_string(f, Vector2(80, 76), "한이 풀렸어요 — 카드 한 장을 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
 		draw_string(f, Vector2(80, 108), "%s의 능력과 동료 카드 중에서 나왔어요" % reward_from, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
 		for i in reward_opts.size():
@@ -2526,8 +2528,7 @@ func _draw() -> void:
 		return
 	if mode == "result":
 		_draw_scroll()
-		_draw_ink_art("mountain", Vector2(200, 580), 0.5)
-		_draw_ink_art("pine", Vector2(1100, 560), 0.6)
+		_draw_land()
 		draw_string(f, Vector2(440, 220), "결과 — 우두머리를 넘었어요!", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, INK)
 		draw_string(f, Vector2(440, 280), "동료가 된 귀신: %d" % companions.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
 		var y := 315.0
@@ -2923,11 +2924,7 @@ func _enter_node(fl: int, i: int) -> void:
 
 func _draw_map(f: Font) -> void:
 	_draw_scroll()
-	_draw_ink_art("cloud", Vector2(172, 300), 0.55)
-	_draw_ink_art("mountain", Vector2(1142, 300), 0.55)
-	_draw_ink_art("pine", Vector2(120, 580), 0.6)
-	_draw_ink_art("hut", Vector2(230, 610), 0.6)
-	_draw_ink_art("river", Vector2(1134, 606), 0.55)
+	_draw_land()
 	_txt(f, Vector2(60, 82), "지도", 34)
 	_txt(f, Vector2(60, 110), "빛나는 곳을 골라요", 17, INK2)
 	_txt(f, Vector2(60, 146), "체력 %d · 재료 %d" % [player_hp, materials], 18)
@@ -2942,7 +2939,7 @@ func _draw_map(f: Font) -> void:
 			for j in map_nodes[fl][i]["links"]:
 				var walked := Vector2i(fl, i) in map_path and Vector2i(fl + 1, j) in map_path
 				var open: bool = fl == cur_floor and i == cur_node
-				_draw_path(node_pos(fl, i), node_pos(fl + 1, j), INK_RED if walked else (INK if open else Color(INK2, 0.55)))
+				_draw_path(node_pos(fl, i), node_pos(fl + 1, j), INK_RED if walked else (INK if open else Color(INK2, 0.85)))
 	for fl in FLOORS:
 		for i in map_nodes[fl].size():
 			var t: String = map_nodes[fl][i]["type"]
@@ -3402,8 +3399,7 @@ func _draw_room(f: Font) -> void:
 	var info := "체력 %d · 한 토큰 %d · 재료 %d · 가진 카드 %d장 · 덱 최대 %d장" % [player_hp, han_tokens, materials, owned_total(), deck_max]
 	if mode == "shop":
 		if not discard_mode:
-			_draw_ink_art("hut", Vector2(130, 600), 0.6)
-			_draw_ink_art("pine", Vector2(1150, 580), 0.6)
+			_draw_land()
 		draw_string(f, Vector2(80, 76), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, INK)
 		draw_string(f, Vector2(80, 104), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK2)
 		draw_string(f, Vector2(80, 136), room_text, HORIZONTAL_ALIGNMENT_LEFT, 1100, 18, INK_RED)
@@ -3414,10 +3410,7 @@ func _draw_room(f: Font) -> void:
 		return
 	# 이벤트·쉼터: 가운데 상자
 	var box := Rect2(340, 110, 600, 230)
-	_draw_ink_art("mountain", Vector2(180, 200), 0.55)
-	_draw_ink_art("cloud", Vector2(1090, 170), 0.55)
-	_draw_ink_art("pine", Vector2(150, 580), 0.6)
-	_draw_ink_art("river", Vector2(1110, 610), 0.55)
+	_draw_land()
 	draw_rect(box, Color(1, 0.98, 0.9, 0.6))
 	draw_rect(box, INK2, false, 2.0)
 	_draw_dot("node_rest" if mode == "rest" else "node_event", Vector2(890, 150))
