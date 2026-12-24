@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-24 짚신과 붓"
+const VERSION := "12-24 나란히 걷기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -81,7 +81,7 @@ const GHOST_CARDS := {
 const GHOST_CARD_ORDER := ["g_sweep", "g_thrust", "g_fork", "g_follow", "g_flame", "g_rain", "g_star", "g_far", "g_stain", "g_reflect", "g_quick", "g_charge", "g_brush"]
 const KIND_LABEL := {"원": "원(遠)", "근": "근(近)", "진": "진(陣)"}
 const KIND_COLOR := {"원": Color(0.45, 0.8, 1.0), "근": Color(1.0, 0.6, 0.3), "진": Color(0.95, 0.82, 0.3)}
-const PAT_NAME := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "drop": "빗방울", "star": "별", "far": "바깥 고리", "charge": "모으기", "blast": "터뜨리기", "sweep": "쓸기", "rest": "쉼", "stamp": "먹물"}
+const PAT_NAME := {"ring": "주변", "line": "한 줄", "double": "두 줄", "chase": "추적", "fan": "부채꼴", "drop": "빗방울", "star": "별", "far": "바깥 고리", "charge": "모으기", "blast": "터뜨리기", "sweep": "쓸기", "rest": "쉼", "stamp": "먹물", "march": "나란히 걷기!"}
 var CARDS := {}
 const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "mirror", "silver", "talisman", "rope",
 	"incense", "lullaby", "soulbell", "scissors", "altar", "cup", "breath"]
@@ -122,12 +122,12 @@ const GHOSTS := [
 	# 짚신: 서로에게 다가가고, 붙으면 공격 칸이 늘어남. 한쪽의 한을 풀면 다른 쪽도 한이 줄어듦
 	{"name": "짚신 왼짝", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 7,
 	 "resist": {"원": 1.5, "근": 1.0, "진": 0.5},
-	 "patterns": ["ring", "line", "drop"], "speed": 1, "reflect": false, "mate": true,
+	 "patterns": ["ring", "line", "drop"], "speed": 2, "reflect": false, "mate": true,
 	 "react": {"달래기": "보통", "사연 묻기": "나쁨", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "볏짚",
 	 "hint": "...내 짝은 어디 있어... 혼자서는 걸을 수가 없어... 밑이 다 해졌어, 볏짚이라도 덧대면..."},
 	{"name": "짚신 오른짝", "grade": "縛", "han": "집착", "hp": 10.0, "han_max": 7,
 	 "resist": {"원": 0.5, "근": 1.5, "진": 1.0},
-	 "patterns": ["ring", "drop", "line"], "speed": 1, "reflect": false, "mate": true,
+	 "patterns": ["ring", "drop", "line"], "speed": 2, "reflect": false, "mate": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "보통", "아이템 주기": "나쁨"}, "item": "새끼줄",
 	 "hint": "...왼짝아, 거기 있니... 끈이 끊어져서 못 가겠어... 다시 묶을 줄만 있으면..."},
 	# 붓과 문서: 붓이 먹물을 남기고, 문서가 다음 턴에 그 칸을 침
@@ -302,6 +302,13 @@ var foe_defs: Array = []         # 이번 싸움에 나올 귀신들
 var foes: Array = []
 var cur := 0
 var foe_end := ""                # 이 귀신이 어떻게 끝났는지 ("" 이면 아직 싸우는 중)
+# 나란히 걷기: 짚신 둘이 붙으면 쓰는 강한 기술 (폭 2칸 길, 피해 2). 떼어 놓거나 묶으면 취소
+var march_on := false
+var march_lead := 0
+var march_dir := Vector2i.ZERO
+var march_cd := 0
+var march_done := false          # 이번 턴에 썼음 (그 턴엔 따로 안 움직임)
+const MARCH_DMG := 2
 var inks: Array[Vector2i] = []       # 붓이 이번에 남긴 먹물 (다음 턴에 문서가 침)
 var ink_now: Array[Vector2i] = []    # 지금 문서가 치는 먹물 칸
 const PAIR_RATE := 0.7           # 둘일 때 체력·한 비율
@@ -541,9 +548,11 @@ func _plan_all() -> void:
 	var me := cur
 	ink_now = inks.duplicate()
 	inks.clear()
+	march_on = false
 	for i in _foe_ids():
 		_use_foe(i)
 		_plan_attack()
+	_plan_march()
 	_use_foe(me)
 	_keep_safe_tile()
 	_drop_ink()
@@ -565,6 +574,89 @@ func _drop_ink() -> void:
 			near.append(player + d)
 	near.shuffle()
 	inks.append_array(near.slice(0, 4))
+
+# 짚신 둘이 붙어 있으면 이번 공격은 나란히 걷기
+func _plan_march() -> void:
+	march_cd = maxi(march_cd - 1, 0)
+	if march_cd > 0 or _foe_ids().size() < 2:
+		return
+	_use_foe(_foe_ids()[0])
+	if not _bonded() or rooted or _foe(_mate(), "rooted"):
+		return
+	var a := ghost
+	var b: Vector2i = _foe(_mate(), "ghost")
+	var best: Array[Vector2i] = []
+	var best_sc := 99.0
+	for d in DIRS:
+		if a + d == b or b + d == a:
+			continue   # 나란히 서서 갈 수 있는 방향만
+		var lane: Array[Vector2i] = []
+		for from in [a, b]:
+			for k in range(1, 9):
+				var h: Vector2i = from + d * k
+				if h in cells and not (h in lane):
+					lane.append(h)
+		var near := 99
+		for h in lane:
+			near = mini(near, dist(h, player))
+		var sc := near + randf() * 0.5
+		if sc < best_sc:
+			best_sc = sc
+			best = lane
+			march_dir = d
+	if best_sc >= 2.0:
+		return   # 길이 나한테 안 닿으면 보통 공격
+	march_on = true
+	march_lead = cur
+	var mt := _mate()
+	danger = best
+	cur_pattern = "march"
+	chase_on = false
+	_use_foe(mt)
+	danger.clear()
+	cur_pattern = "march"
+	chase_on = false
+	message += "  짚신 둘이 붙었어요! 나란히 걷기가 와요 (피해 %d). 떼어 놓거나 묶으면 취소돼요" % MARCH_DMG
+
+# 짚신이 떨어졌거나 묶였거나 하나가 끝났으면 취소
+func _check_march() -> void:
+	if not march_on or mode != "battle" or game_over:
+		return
+	var ids := _foe_ids()
+	var ok := ids.size() == 2 and dist(_foe(ids[0], "ghost"), _foe(ids[1], "ghost")) == 1
+	for i in ids:
+		if _foe(i, "rooted"):
+			ok = false
+	if ok:
+		return
+	march_on = false
+	var me := cur
+	for i in ids:
+		_use_foe(i)
+		danger.clear()
+		cur_pattern = "rest"
+	_use_foe(me)
+	message += "  나란히 걷기를 막았어요! 이번 턴엔 공격 못 해요"
+	battle_log.append("%d턴 나: 나란히 걷기를 취소시킴" % turn)
+
+# 걷고 나면 앞선 쪽이 길을 따라 나가서 둘이 떨어짐
+func _march_apart() -> void:
+	march_on = false
+	march_done = true
+	march_cd = 2
+	_use_foe(march_lead)
+	var mt := _mate()
+	if mt < 0:
+		return
+	for pair in [[march_lead, march_dir], [mt, -march_dir]]:
+		_use_foe(pair[0])
+		for k in 4:
+			var h: Vector2i = ghost + pair[1]
+			var other: Vector2i = _foe(mt if cur == march_lead else march_lead, "ghost")
+			if dist(ghost, other) >= 4 or not (h in cells) or h == player or not _ghost_can_enter(h):
+				break
+			ghost = h
+	battle_log.append("%d턴 귀신: 나란히 걷기 뒤 둘이 떨어짐" % turn)
 
 # 짚신: 살아 있는 짝의 번호, 없으면 -1
 func _mate() -> int:
@@ -624,6 +716,7 @@ func _start_battle() -> void:
 	if foe_defs.is_empty():
 		foe_defs = [g]
 	inks.clear(); ink_now.clear()
+	march_on = false; march_cd = 0; march_done = false
 	var starts := [Vector2i(2, -1)] if foe_defs.size() == 1 else [Vector2i(2, -2), Vector2i(2, 1)]
 	if foe_defs[0].get("mate", false):
 		starts = [Vector2i(0, -3), Vector2i(1, 2)]   # 짚신은 서로 멀리 떨어져서 시작
@@ -1114,6 +1207,9 @@ func is_double() -> bool:
 	return node_type in ["elite", "boss"]
 
 func _plan_attack() -> void:
+	if march_on and g.get("mate", false):
+		pattern += last_step   # 나란히 걷기는 화나도 안 바뀜
+		return
 	# 같은 턴에 다시 짜면(범위 줄임·화남) 이어지는 공격(모으기·쓸기) 상태를 되돌림
 	if pattern == plan_start and not plan_snap.is_empty():
 		pending_blast = plan_snap["blast"].duplicate()
@@ -1182,7 +1278,7 @@ func _plan_attack() -> void:
 				if _is_pair() and p != "chase" and _foe_ids().size() > 1:
 					# 둘 다 공격하는 대신 한 귀신이 노리는 칸은 적게 (내 쪽 칸부터)
 					tiles.sort_custom(func(a, b): return dist(a, player) < dist(b, player))
-					var cap := PAIR_TILES + (2 if angry else 0) + (1 if _bonded() else 0)
+					var cap := PAIR_TILES + (2 if angry else 0) + (1 if g.get("mate", false) else 0)
 					if g.get("stamp", false):
 						cap = 4 if angry else 3   # 먹물이 없으면 이것만 남아서 약해짐
 					tiles = tiles.slice(0, cap)
@@ -1511,9 +1607,13 @@ func _update_chase() -> void:
 # 귀신들 차례: 모두 공격 → 얼룩·금줄 정리 → 모두 이동 → 잡귀 → 다음 공격 정하기
 func _ghost_turn() -> void:
 	var notes := []
+	_check_march()
+	march_done = false
 	var got_hit := false
 	var dodged := false
 	for i in _foe_ids():
+		if march_on and i != march_lead:
+			continue   # 나란히 걷기는 둘이 한 번에 함
 		_use_foe(i)
 		var n0 := battle_log.size()
 		var res := _foe_attack(got_hit)
@@ -1522,7 +1622,7 @@ func _ghost_turn() -> void:
 			got_hit = true
 		elif res == "dodge":
 			dodged = true
-		notes.append((_who() + ": " + message) if _is_pair() else message)
+		notes.append((("짚신" if march_on else _who()) + ": " + message) if _is_pair() else message)
 		if mode != "battle" or game_over:
 			return
 	message = " / ".join(PackedStringArray(notes))
@@ -1534,7 +1634,11 @@ func _ghost_turn() -> void:
 	_field_tick()
 	if game_over:
 		return
+	if march_on:
+		_march_apart()
 	for i in _foe_ids():
+		if march_done:
+			break
 		_use_foe(i)
 		var n1 := battle_log.size()
 		_foe_move()
@@ -1581,8 +1685,9 @@ func _foe_attack(already_hit: bool) -> String:
 			message = "겹친 칸이라 더 다치지는 않았어요"
 		else:
 			res = "hit"
-			player_hp -= 1
-			_float("-1", hex_to_pixel(player) + Vector2(-8, -30), Color(1, 0.3, 0.3))
+			var pain := MARCH_DMG if march_on else 1
+			player_hp -= pain
+			_float("-%d" % pain, hex_to_pixel(player) + Vector2(-8, -30), Color(1, 0.3, 0.3))
 			_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
 			if "거울" in str(g["name"]):
 				# 거울 귀신: 유리가 와장창 깨지는 느낌 (얼음 상자가 보이는 앞부분은 건너뜀)
@@ -1593,7 +1698,7 @@ func _foe_attack(already_hit: bool) -> String:
 				_fx("hands", hex_to_pixel(player) + Vector2(0, 16), 1.36)
 			elif node_type == "boss":
 				_fx("tendrils", hex_to_pixel(player) + Vector2(0, 16), 1.36)
-			message = "공격을 맞았어요..."
+			message = "나란히 걷기에 밟혔어요! 체력 -%d" % pain if march_on else "공격을 맞았어요..."
 			if counter and player_hp > 0:
 				hit_ghost("되비춤", 3.0)
 				message = "공격을 맞았지만 되비추기로 되돌렸어요! " + message
@@ -2058,6 +2163,7 @@ func _pay_attack() -> void:
 # ================= 싸움 버튼 =================
 func _build_battle_ui() -> void:
 	_fix_active()
+	_check_march()
 	_push_log()
 	if mode != "battle":
 		queue_redraw()
@@ -2329,6 +2435,10 @@ func _draw() -> void:
 			wz[dh] = true
 		for dh in _foe(fi, "sweep_next"):
 			nz[dh] = true
+	var lane := {}
+	if march_on:
+		for mh in _foe(march_lead, "danger"):
+			lane[mh] = true
 	for h in all_cells:
 		var pts := hex_points(h)
 		var fill := Color(0.16, 0.18, 0.22)
@@ -2379,6 +2489,8 @@ func _draw() -> void:
 		draw_polyline(edge, Color(0.4, 0.45, 0.55), 2.0)
 		var inner := hex_points(h, 7.0)
 		inner.append(inner[0])
+		if lane.has(h):
+			draw_polyline(inner, Color(1.0, 0.75, 0.2, 0.65 + 0.35 * sin(fx_clock * 5.0)), 4.0)
 		if nz.has(h):
 			draw_polyline(inner, Color(1.0, 0.6, 0.2, 0.8), 2.0)
 		if mks.size() == 1:
@@ -3629,7 +3741,7 @@ func _draw_info_popup(f: Font) -> void:
 		if bool(g.get("crack", false)):
 			lines.append(["세 번 맞으면 깨져서 주변에 얼룩", Color(0.7, 0.85, 1), 13])
 		if g.get("mate", false):
-			lines.append(["짝에게 다가감. 붙으면 같이 다니며 공격 칸 +1" + (" (지금 붙어 있음!)" if _bonded() else ""), Color(1, 0.8, 0.55), 13])
+			lines.append(["짝에게 다가감. 붙으면 나란히 걷기 (피해 2, 떼어 놓으면 취소)" + (" (지금 붙어 있음!)" if _bonded() else ""), Color(1, 0.8, 0.55), 13])
 		if g.get("ink", false):
 			lines.append(["먹물을 남김. 다음 턴에 문서가 그 칸을 침", Color(0.75, 0.75, 1), 13])
 		if g.get("stamp", false):
