@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-24 나란히 걷기"
+const VERSION := "12-24 둘은 가끔"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -2676,8 +2676,10 @@ const NODE_NAMES := {"ghost": "귀신", "pair": "귀신 둘", "elite": "강한 �
 const NODE_COLORS := {"ghost": Color(0.85, 0.85, 0.95), "pair": Color(0.55, 0.7, 1.0), "elite": Color(0.95, 0.35, 0.35), "shop": Color(0.95, 0.8, 0.3),
 	"event": Color(0.7, 0.5, 1.0), "rest": Color(0.4, 0.9, 0.5), "boss": Color(1.0, 0.2, 0.2)}
 
+const PAIR_CHANCE := 0.3
 func _make_map() -> void:
 	map_nodes.clear()
+	var has_pair := false
 	for fl in FLOORS:
 		var row: Array = []
 		var n := 1 if fl == FLOORS - 1 else randi_range(2, 3)
@@ -2689,7 +2691,12 @@ func _make_map() -> void:
 				t = "rest"
 			elif fl > 0:
 				var r := randi() % 100
-				if r < 40: t = "pair" if fl >= 2 and randf() < 0.5 else "ghost"   # 둘은 지도 중간부터
+				if r < 40: 
+					t = "ghost"
+					# 귀신 둘은 지도 중간부터, 한 지도에 많아야 하나
+					if fl >= 2 and not has_pair and randf() < PAIR_CHANCE:
+						t = "pair"
+						has_pair = true
 				elif r < 60: t = "event"
 				elif r < 72: t = "shop"
 				elif r < 84: t = "rest"
