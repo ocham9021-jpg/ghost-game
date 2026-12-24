@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-24 둘은 가끔"
+const VERSION := "12-24 한지 지도"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -399,8 +399,133 @@ func _btn(text: String, pos: Vector2, sz: Vector2, cb: Callable, disabled := fal
 	b.size = sz
 	b.disabled = disabled
 	b.pressed.connect(cb)
+	if mode in PAPER_MODES:
+		_plank_style(b)
 	ui.add_child(b)
 	return b
+
+# ================= 한지 화면 꾸미기 (그림은 Gemini) =================
+const PAPER_MODES := ["map", "bag", "shop", "event", "rest", "deck", "reward", "records", "result"]
+const INK := Color(0.18, 0.13, 0.14)
+const INK2 := Color(0.42, 0.31, 0.24)
+const INK_RED := Color(0.62, 0.16, 0.14)
+var map_tex_cache := {}
+var plank_boxes := {}
+
+func _mtex(id: String) -> Texture2D:
+	if not map_tex_cache.has(id):
+		var path := "res://art/map/%s.png" % id
+		map_tex_cache[id] = load(path) if ResourceLoader.exists(path) else null
+	return map_tex_cache[id]
+
+# 도트 그림을 가운데 기준으로, 늘 1칸 = 화면 2칸
+func _draw_dot(id: String, at: Vector2, col := Color.WHITE) -> void:
+	var t := _mtex(id)
+	if t == null:
+		return
+	var sz := t.get_size() * PX
+	draw_texture_rect(t, Rect2(((at - sz / 2.0) / PX).round() * PX, sz), false, col)
+
+# 나무 명패 단추: 끝과 못은 그대로 두고 가운데만 늘림
+func _plank_box(tint: Color) -> StyleBox:
+	if plank_boxes.has(tint):
+		return plank_boxes[tint]
+	var t := _mtex("plank")
+	if t == null:
+		return StyleBoxFlat.new()
+	var img := t.get_image()
+	img.resize(int(img.get_width() * PX), int(img.get_height() * PX), Image.INTERPOLATE_NEAREST)
+	var sb := StyleBoxTexture.new()
+	sb.texture = ImageTexture.create_from_image(img)
+	sb.texture_margin_left = 16
+	sb.texture_margin_right = 16
+	sb.texture_margin_top = 8
+	sb.texture_margin_bottom = 8
+	sb.modulate_color = tint
+	plank_boxes[tint] = sb
+	return sb
+
+func _plank_style(b: Button) -> void:
+	b.add_theme_stylebox_override("normal", _plank_box(Color(1.14, 1.14, 1.14)))
+	b.add_theme_stylebox_override("hover", _plank_box(Color(1.35, 1.3, 1.2)))
+	b.add_theme_stylebox_override("pressed", _plank_box(Color(0.8, 0.76, 0.74)))
+	b.add_theme_stylebox_override("disabled", _plank_box(Color(0.75, 0.72, 0.7, 0.55)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, INK)
+	b.add_theme_color_override("font_disabled_color", Color(INK, 0.45))
+	if b.size.x < 60:   # 작은 단추(+, -)는 못 없는 나무 조각으로
+		for k in ["normal", "hover", "pressed", "disabled"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = {"normal": Color(0.74, 0.53, 0.33), "hover": Color(0.86, 0.65, 0.42), "pressed": Color(0.6, 0.42, 0.26), "disabled": Color(0.74, 0.62, 0.45, 0.3)}[k]
+			sb.border_color = Color(INK2, 0.35) if k == "disabled" else INK2
+			sb.set_border_width_all(2)
+			b.add_theme_stylebox_override(k, sb)
+
+# 그림 위에 올리는 보이지 않는 단추
+func _ghost_btn(r: Rect2, cb: Callable) -> void:
+	var b := Button.new()
+	b.position = r.position
+	b.size = r.size
+	b.flat = true
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for k in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	ui.add_child(b)
+
+# 펼친 한지 두루마리: 위아래 나무 봉 사이에 종이
+func _draw_scroll() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.11, 0.09, 0.12))
+	var t := _mtex("paper")
+	var r := Rect2(24, 20, 1232, 680)
+	if t == null:
+		draw_rect(r, Color(0.99, 0.95, 0.82))
+		return
+	# 네 귀퉁이와 가장자리는 낡은 부분, 가운데는 깨끗한 부분을 이어 붙임
+	var m := 10.0
+	var inner := t.get_size() - Vector2(m, m) * 2.0
+	var xs := [[0.0, m, r.position.x]]
+	var x := r.position.x + m * PX
+	while x < r.end.x - m * PX:
+		var w := minf(inner.x, (r.end.x - m * PX - x) / PX)
+		xs.append([m, w, x])
+		x += w * PX
+	xs.append([t.get_width() - m, m, r.end.x - m * PX])
+	var ys := [[0.0, m, r.position.y]]
+	var y := r.position.y + m * PX
+	while y < r.end.y - m * PX:
+		var h := minf(inner.y, (r.end.y - m * PX - y) / PX)
+		ys.append([m, h, y])
+		y += h * PX
+	ys.append([t.get_height() - m, m, r.end.y - m * PX])
+	for a in xs:
+		for b in ys:
+			draw_texture_rect_region(t, Rect2(a[2], b[2], a[1] * PX, b[1] * PX), Rect2(a[0], b[0], a[1], b[1]))
+	for ry in [4.0, 688.0]:
+		_draw_rod(ry)
+
+func _draw_rod(y: float) -> void:
+	var t := _mtex("rod")
+	if t == null:
+		return
+	var e := 10.0
+	var h := t.get_height() * PX
+	draw_texture_rect_region(t, Rect2(4, y, e * PX, h), Rect2(0, 0, e, t.get_height()))
+	draw_texture_rect_region(t, Rect2(1276 - e * PX, y, e * PX, h), Rect2(t.get_width() - e, 0, e, t.get_height()))
+	var x := 4 + e * PX
+	var mid := t.get_width() - e * 2.0
+	while x < 1276 - e * PX:
+		var w := minf(mid, (1276 - e * PX - x) / PX)
+		draw_texture_rect_region(t, Rect2(x, y, w * PX, h), Rect2(e, 0, w, t.get_height()))
+		x += w * PX
+
+# 종이에 스민 먹그림
+func _draw_ink_art(id: String, at: Vector2, a := 0.5) -> void:
+	_draw_dot(id, at, Color(1, 1, 1, a))
+
+func _txt(f: Font, at: Vector2, t: String, sz: int, col := INK, w := -1.0, al := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_string(f, at, t, al, w, sz, col)
 
 func deck_total() -> int:
 	var t := 0
@@ -412,20 +537,20 @@ func deck_total() -> int:
 func _show_deck_screen() -> void:
 	mode = "deck"
 	_clear_ui()
-	var y0 := 90.0
+	var y0 := 108.0
 	var deck_list: Array = _deck_list()
 	var per := _deck_rows(deck_list.size())
 	for i in deck_list.size():
 		var id: String = deck_list[i]
 		var col := floori(float(i) / per)
 		var row := i % per
-		var x := 30.0 + col * 640.0
+		var x := 54.0 + col * 596.0
 		var y := y0 + row * _deck_step(per)
 		var cnt: int = deck_counts.get(id, 0)
 		var bh := minf(36.0, _deck_step(per) - 4.0)
 		_btn("-", Vector2(x, y), Vector2(36, bh), _change_count.bind(id, -1), cnt <= 0)
 		_btn("+", Vector2(x + 40, y), Vector2(36, bh), _change_count.bind(id, 1), cnt >= mini(COPY_MAX, int(owned.get(id, 0))) or deck_total() >= deck_max)
-	_btn("싸우러 가기", Vector2(1040, 640), Vector2(210, 56), _start_battle, deck_total() == 0)
+	_btn("싸우러 가기", Vector2(1016, 616), Vector2(210, 56), _start_battle, deck_total() == 0)
 	queue_redraw()
 
 # 덱 화면 목록: 기본 카드 전부 + 가진 동료·귀신 능력 카드
@@ -2380,12 +2505,19 @@ func _draw() -> void:
 		_draw_map(f)
 		_draw_fx_list(false)
 		return
+	if mode == "bag":
+		_draw_bag(f)
+		return
 	if mode == "records":
+		_draw_scroll()
 		_draw_records(f)
 		return
 	if mode == "reward":
-		draw_string(f, Vector2(80, 70), "한이 풀렸어요 — 카드 한 장을 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 32)
-		draw_string(f, Vector2(80, 108), "%s의 능력과 동료 카드 중에서 나왔어요" % reward_from, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.85, 0.9))
+		_draw_scroll()
+		_draw_ink_art("mountain", Vector2(300, 590), 0.5)
+		_draw_ink_art("cloud", Vector2(1020, 580), 0.5)
+		draw_string(f, Vector2(80, 76), "한이 풀렸어요 — 카드 한 장을 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
+		draw_string(f, Vector2(80, 108), "%s의 능력과 동료 카드 중에서 나왔어요" % reward_from, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
 		for i in reward_opts.size():
 			_draw_big_card(f, reward_opts[i], Rect2(200 + i * 300, 170, 260, 230))
 		return
@@ -2393,15 +2525,18 @@ func _draw() -> void:
 		_draw_room(f)
 		return
 	if mode == "result":
-		draw_string(f, Vector2(440, 220), "결과 — 우두머리를 넘었어요!", HORIZONTAL_ALIGNMENT_LEFT, -1, 36)
-		draw_string(f, Vector2(440, 280), "동료가 된 귀신: %d" % companions.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
+		_draw_scroll()
+		_draw_ink_art("mountain", Vector2(200, 580), 0.5)
+		_draw_ink_art("pine", Vector2(1100, 560), 0.6)
+		draw_string(f, Vector2(440, 220), "결과 — 우두머리를 넘었어요!", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, INK)
+		draw_string(f, Vector2(440, 280), "동료가 된 귀신: %d" % companions.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
 		var y := 315.0
 		for c in companions:
-			draw_string(f, Vector2(470, y), "- " + c, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+			draw_string(f, Vector2(470, y), "- " + c, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, INK)
 			y += 30
-		draw_string(f, Vector2(440, y + 20), "얻은 재료: %d" % materials, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
-		draw_string(f, Vector2(440, y + 70), "R키로 다시 시작", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
-		draw_string(f, Vector2(20, 575), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
+		draw_string(f, Vector2(440, y + 20), "얻은 재료: %d" % materials, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
+		draw_string(f, Vector2(440, y + 70), "R키로 다시 시작", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, INK)
+		draw_string(f, Vector2(60, 670), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, INK)
 		return
 	var aim_id: String = hand[aim] if aim >= 0 and aim < hand.size() else ""
 	var aim_col := Color(1.0, 0.6, 0.25)
@@ -2649,8 +2784,9 @@ func _next_names() -> String:
 	return " + ".join(PackedStringArray(out))
 
 func _draw_deck_screen(f: Font) -> void:
-	draw_string(f, Vector2(30, 40), "덱 짜기 — 다음 귀신: " + _next_names(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
-	draw_string(f, Vector2(30, 72), "카드 %d / %d장 (한 종류 최대 %d장, 가진 만큼만)" % [deck_total(), deck_max, COPY_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
+	_draw_scroll()
+	draw_string(f, Vector2(60, 66), "덱 짜기 — 다음 귀신: " + _next_names(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
+	draw_string(f, Vector2(60, 92), "카드 %d / %d장 (한 종류 최대 %d장, 가진 만큼만)" % [deck_total(), deck_max, COPY_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
 	var deck_list: Array = _deck_list()
 	var per := _deck_rows(deck_list.size())
 	for i in deck_list.size():
@@ -2658,17 +2794,17 @@ func _draw_deck_screen(f: Font) -> void:
 		var c: Dictionary = CARDS[id]
 		var col := floori(float(i) / per)
 		var row := i % per
-		var x := 30.0 + col * 640.0
-		var y := 90.0 + row * _deck_step(per)
+		var x := 54.0 + col * 596.0
+		var y := 108.0 + row * _deck_step(per)
 		var cnt: int = deck_counts.get(id, 0)
 		var tag: String = KIND_LABEL.get(c["kind"], "") if c["type"] == "attack" else (c["method"] if c["type"] == "soothe" else ("동료" if c["type"] == "ally" else "기술"))
-		var color := Color(1, 1, 1) if c["type"] == "attack" else (Color(0.8, 0.75, 1.0) if c["type"] == "soothe" else (Color(0.5, 0.95, 0.75) if c["type"] == "ally" else Color(0.6, 0.85, 1.0)))
+		var color := _card_type_color(c)
 		var own: int = owned.get(id, 0)
 		if own == 0:
-			color = Color(0.45, 0.45, 0.45)
-		draw_string(f, Vector2(x + 86, y + 24), "%d/%d장  %s [%s] %s" % [cnt, own, c["name"], tag, c["desc"]], HORIZONTAL_ALIGNMENT_LEFT, 540, 17, color)
+			color = Color(INK2, 0.45)
+		draw_string(f, Vector2(x + 86, y + 24), "%d/%d장  %s [%s] %s" % [cnt, own, c["name"], tag, c["desc"]], HORIZONTAL_ALIGNMENT_LEFT, 505, 15, color)
 	if message != "":
-		draw_string(f, Vector2(30, 600), message, HORIZONTAL_ALIGNMENT_LEFT, 980, 18)
+		draw_string(f, Vector2(60, 640), message, HORIZONTAL_ALIGNMENT_LEFT, 940, 17, INK_RED)
 
 
 # ================= 지도 =================
@@ -2677,8 +2813,10 @@ const NODE_COLORS := {"ghost": Color(0.85, 0.85, 0.95), "pair": Color(0.55, 0.7,
 	"event": Color(0.7, 0.5, 1.0), "rest": Color(0.4, 0.9, 0.5), "boss": Color(1.0, 0.2, 0.2)}
 
 const PAIR_CHANCE := 0.3
+var map_path: Array = []        # 지나온 칸 (도장 찍을 곳)
 func _make_map() -> void:
 	map_nodes.clear()
+	map_path.clear()
 	var has_pair := false
 	for fl in FLOORS:
 		var row: Array = []
@@ -2725,7 +2863,7 @@ func _make_map() -> void:
 				a[near]["links"].append(j)
 
 func node_pos(fl: int, i: int) -> Vector2:
-	return Vector2(map_nodes[fl][i]["x"], 640.0 - fl * 92.0)
+	return Vector2(map_nodes[fl][i]["x"], 612.0 - fl * 86.0)
 
 func available(fl: int, i: int) -> bool:
 	if fl != cur_floor + 1:
@@ -2741,14 +2879,15 @@ func _show_map() -> void:
 	for fl in FLOORS:
 		for i in map_nodes[fl].size():
 			if available(fl, i):
-				var t: String = map_nodes[fl][i]["type"]
-				_btn(NODE_NAMES[t], node_pos(fl, i) - Vector2(55, 18), Vector2(110, 36), _enter_node.bind(fl, i))
-	_btn("전투 기록", Vector2(1120, 20), Vector2(140, 40), _show_records)
+				_ghost_btn(Rect2(node_pos(fl, i) - Vector2(36, 36), Vector2(130, 72)), _enter_node.bind(fl, i))
+	_ghost_btn(Rect2(1100, 44, 112, 104), _show_bag)
+	_btn("전투 기록", Vector2(1086, 160), Vector2(140, 42), _show_records)
 	queue_redraw()
 
 func _enter_node(fl: int, i: int) -> void:
 	cur_floor = fl
 	cur_node = i
+	map_path.append(Vector2i(fl, i))
 	node_type = map_nodes[fl][i]["type"]
 	match node_type:
 		"ghost":
@@ -2783,31 +2922,204 @@ func _enter_node(fl: int, i: int) -> void:
 			_open_rest()
 
 func _draw_map(f: Font) -> void:
-	draw_string(f, Vector2(30, 40), "지도 — 다음 갈 곳을 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
-	draw_string(f, Vector2(1120, 82), "버전 " + VERSION, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.6, 0.6))
-	draw_string(f, Vector2(30, 72), "체력 %d   재료 %d   동료 %d   덱 최대 %d장   매 턴 행동 %d · 한 %d" % [player_hp, materials, companions.size(), deck_max, action_max, HAN_BASE], HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
-	draw_string(f, Vector2(30, 98), "운 물건: " + ", ".join(PackedStringArray(luck_objects)) + "   유물: " + (", ".join(PackedStringArray(relics)) if relics.size() > 0 else "없음"), HORIZONTAL_ALIGNMENT_LEFT, 1050, 16)
+	_draw_scroll()
+	_draw_ink_art("cloud", Vector2(172, 300), 0.55)
+	_draw_ink_art("mountain", Vector2(1142, 300), 0.55)
+	_draw_ink_art("pine", Vector2(120, 580), 0.6)
+	_draw_ink_art("hut", Vector2(230, 610), 0.6)
+	_draw_ink_art("river", Vector2(1134, 606), 0.55)
+	_txt(f, Vector2(60, 82), "지도", 34)
+	_txt(f, Vector2(60, 110), "빛나는 곳을 골라요", 17, INK2)
+	_txt(f, Vector2(60, 146), "체력 %d · 재료 %d" % [player_hp, materials], 18)
+	_txt(f, Vector2(60, 172), "덱 최대 %d장" % deck_max, 16, INK2)
+	_txt(f, Vector2(60, 196), "매 턴 행동 %d · 한 %d" % [action_max, HAN_BASE], 16, INK2)
+	_draw_dot("bundle", Vector2(1156, 90))
+	_txt(f, Vector2(1086, 146), "보따리", 17, INK, 140, HORIZONTAL_ALIGNMENT_CENTER)
+	_txt(f, Vector2(1050, 678), "버전 " + VERSION, 12, INK2, 180, HORIZONTAL_ALIGNMENT_RIGHT)
+	# 길: 먹으로 찍은 점선. 지나온 길은 붉게
 	for fl in FLOORS - 1:
 		for i in map_nodes[fl].size():
 			for j in map_nodes[fl][i]["links"]:
-				var col := Color(0.35, 0.35, 0.4)
-				if fl <= cur_floor and not (fl == cur_floor and i != cur_node):
-					col = Color(0.6, 0.6, 0.65)
-				draw_line(node_pos(fl, i), node_pos(fl + 1, j), col, 2.0)
+				var walked := Vector2i(fl, i) in map_path and Vector2i(fl + 1, j) in map_path
+				var open: bool = fl == cur_floor and i == cur_node
+				_draw_path(node_pos(fl, i), node_pos(fl + 1, j), INK_RED if walked else (INK if open else Color(INK2, 0.55)))
 	for fl in FLOORS:
 		for i in map_nodes[fl].size():
 			var t: String = map_nodes[fl][i]["type"]
 			var p := node_pos(fl, i)
-			var c: Color = NODE_COLORS[t]
-			if fl < cur_floor or (fl == cur_floor and i != cur_node):
-				c = c.darkened(0.6)
-			draw_circle(p, 22, c)
-			if fl == cur_floor and i == cur_node:
-				draw_arc(p, 28, 0, TAU, 32, Color(1, 1, 1), 3.0)
-			if not available(fl, i):
-				draw_string(f, p + Vector2(28, 6), NODE_NAMES[t], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.75, 0.75, 0.75))
+			var been := Vector2i(fl, i) in map_path
+			var can := available(fl, i)
+			if can:
+				var a := 0.3 + 0.18 * sin(fx_clock * 3.0)
+				for k in 3:
+					draw_circle(p, 46.0 - k * 6.0, Color(1.0, 0.72, 0.2, a * 0.6))
+			if been:
+				_draw_dot("stamp", p)
+				continue
+			var lost := fl <= cur_floor and not been
+			_draw_dot("node_" + t, p, Color(1, 1, 1, 0.3 if lost else 1.0))
+			if not lost:
+				var np := p + Vector2(38, 6)
+				draw_string_outline(f, np, NODE_NAMES[t], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color(0.99, 0.95, 0.82))
+				_txt(f, np, NODE_NAMES[t], 16, INK if can else INK2)
+	if cur_floor >= 0:
+		_draw_map_player(node_pos(cur_floor, cur_node) + Vector2(0, 28))
 	if message != "":
-		draw_string(f, Vector2(30, 700), message, HORIZONTAL_ALIGNMENT_LEFT, 1220, 17)
+		draw_string_outline(f, Vector2(290, 676), message, HORIZONTAL_ALIGNMENT_CENTER, 700, 16, 6, Color(0.99, 0.95, 0.82))
+		_txt(f, Vector2(290, 676), message, 16, INK, 700, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _draw_map_player(feet: Vector2) -> void:
+	if player_tex == null:
+		_draw_player_shape(feet - Vector2(0, 14))
+		return
+	var sz := player_tex.get_size() * PX
+	draw_texture_rect(player_tex, Rect2((feet - Vector2(sz.x / 2.0, sz.y)).round(), sz), false)
+
+func _draw_path(a: Vector2, b: Vector2, col: Color) -> void:
+	var d := a.distance_to(b)
+	var u := (b - a) / d
+	var x := 36.0
+	while x < d - 34.0:
+		draw_rect(Rect2(((a + u * x) / PX).round() * PX - Vector2(2, 2), Vector2(4, 4)), col)
+		x += 10.0
+
+# ================= 보따리 (가진 것 보기) =================
+const BAG_TABS := ["카드", "물건", "유물", "동료"]
+const BAG_COLS := 6
+const BAG_ROWS := 4
+var bag_tab := 0
+var bag_sel := 0
+var bag_page := 0
+const THING_ART := {"실과 바늘": "needle", "새 옷": "clothes", "천 조각": "cloth", "한지": "hanji", "맑은 물": "water",
+	"숫돌": "whetstone", "볏짚": "straw", "새끼줄": "rope", "벼루": "inkstone", "인주": "seal",
+	"복주머니": "pouch", "명주실 타래": "silk", "녹슨 열쇠": "key", "끊어진 끈": "cord", "제삿밥 그릇": "rice",
+	"방울 끈": "bell", "향 주머니": "incense", "낡은 염주": "beads", "무당 부채": "shaman_fan", "재료": "material"}
+
+func _show_bag() -> void:
+	mode = "bag"
+	_clear_ui()
+	for i in BAG_TABS.size():
+		var tb := _btn(BAG_TABS[i], Vector2(200 + i * 128, 44), Vector2(120, 46), _bag_go.bind(i, 0))
+		if i == bag_tab:   # 지금 보는 칸은 밝은 붉은 명패
+			tb.add_theme_stylebox_override("normal", _plank_box(Color(1.35, 0.92, 0.8)))
+			tb.add_theme_stylebox_override("hover", _plank_box(Color(1.35, 0.92, 0.8)))
+	_btn("지도로", Vector2(1076, 44), Vector2(140, 46), _show_map)
+	var n := _bag_list().size()
+	var per := BAG_COLS * BAG_ROWS
+	for i in mini(per, n - bag_page * per):
+		_ghost_btn(_bag_slot(i), _bag_pick.bind(bag_page * per + i))
+	if n > per:
+		_btn("◀", Vector2(720, 44), Vector2(52, 46), _bag_go.bind(bag_tab, bag_page - 1), bag_page <= 0)
+		_btn("▶", Vector2(778, 44), Vector2(52, 46), _bag_go.bind(bag_tab, bag_page + 1), (bag_page + 1) * per >= n)
+	queue_redraw()
+
+func _bag_go(tab: int, page: int) -> void:
+	bag_tab = tab
+	bag_page = page
+	bag_sel = page * BAG_COLS * BAG_ROWS
+	_show_bag()
+
+func _bag_pick(i: int) -> void:
+	bag_sel = i
+	queue_redraw()
+
+func _bag_slot(i: int) -> Rect2:
+	return Rect2(66 + (i % BAG_COLS) * 128, 112 + floori(float(i) / BAG_COLS) * 138, 120, 120)
+
+func _bag_list() -> Array:
+	match bag_tab:
+		0:
+			var out := []
+			for id in _deck_list():
+				if int(owned.get(id, 0)) > 0:
+					out.append(id)
+			return out
+		1:
+			return ITEMS.duplicate()
+		2:
+			return relics + luck_objects
+	return companions.duplicate()
+
+func _bag_text(k: String) -> String:
+	if bag_tab == 1:
+		return "「제물상」 카드로 귀신에게 바치는 물건이에요. 귀신이 바라는 물건이면 더 잘 통해요.\n\n싸움이 시작될 때마다 다시 채워져요."
+	if bag_tab == 2:
+		if RELICS.has(k):
+			return "유물\n\n" + RELICS[k]
+		var o: Dictionary = LUCK_OBJECTS[k]
+		return "운 물건\n\n%s 운이 %d%% 올라가요." % ["어떤 귀신에게든" if o["han"] == "all" else "「%s」의 한을 풀 때" % o["han"], int(o["bonus"])]
+	for gg in GHOSTS:
+		if String(gg["name"]) in k:
+			return "「%s」의 한을 품었던 귀신이에요. 한을 풀어 줘서 동료가 됐어요.\n\n%s" % [gg["han"], gg["hint"]]
+	return "한을 풀어 줘서 동료가 됐어요."
+
+func _card_type_color(c: Dictionary) -> Color:
+	return {"attack": Color(0.72, 0.33, 0.12), "soothe": Color(0.42, 0.28, 0.66), "ally": Color(0.12, 0.45, 0.33)}.get(c["type"], Color(0.14, 0.36, 0.56))
+
+func _draw_bag(f: Font) -> void:
+	_draw_scroll()
+	_draw_dot("bundle", Vector2(116, 70))
+	var list := _bag_list()
+	var per := BAG_COLS * BAG_ROWS
+	for i in per:
+		var r := _bag_slot(i)
+		var n := bag_page * per + i
+		var t := _mtex("slot")
+		if t != null:
+			draw_texture_rect(t, r, false, Color(1, 1, 1, 1.0 if n < list.size() else 0.45))
+		if n >= list.size():
+			continue
+		var k: String = list[n]
+		if n == bag_sel:
+			draw_rect(r.grow(1), INK_RED, false, 4.0)
+		var mid := r.position + Vector2(60, 60)
+		var label := k
+		if bag_tab == 0:
+			var c: Dictionary = CARDS[k]
+			label = c["name"]
+			var col := _card_type_color(c)
+			draw_rect(Rect2(r.position + Vector2(14, 14), Vector2(92, 8)), col)
+			var tag: String = KIND_LABEL.get(c.get("kind", ""), "공격") if c["type"] == "attack" else {"soothe": "한 풀기", "ally": "동료"}.get(c["type"], "기술")
+			_txt(f, r.position + Vector2(10, 46), tag, 14, col, 100, HORIZONTAL_ALIGNMENT_CENTER)
+			_txt(f, r.position + Vector2(10, 74), label, 17 if label.length() <= 5 else 14, INK, 100, HORIZONTAL_ALIGNMENT_CENTER)
+			_txt(f, r.position + Vector2(10, 100), "%d장" % int(owned[k]), 15, INK2, 100, HORIZONTAL_ALIGNMENT_CENTER)
+			continue
+		if bag_tab == 3:
+			_draw_face(k, r.grow(-14))
+		else:
+			_draw_dot("item_" + String(THING_ART.get(k, "")), mid)
+		_txt(f, Vector2(r.position.x - 4, r.end.y + 16), label, 14, INK, 128, HORIZONTAL_ALIGNMENT_CENTER)
+	# 오른쪽: 고른 것 설명
+	var box := Rect2(860, 112, 350, 534)
+	draw_rect(box, Color(1, 0.98, 0.9, 0.55))
+	draw_rect(box, INK2, false, 2.0)
+	if list.is_empty():
+		_txt(f, box.position + Vector2(24, 48), "아직 비어 있어요", 20, INK2)
+		return
+	var sel: String = list[clampi(bag_sel, 0, list.size() - 1)]
+	if bag_tab == 0:
+		_draw_big_card(f, sel, Rect2(box.position + Vector2(30, 30), Vector2(290, 250)))
+		_txt(f, box.position + Vector2(30, 316), "덱에 넣은 장수: %d" % int(deck_counts.get(sel, 0)), 17)
+		return
+	if bag_tab == 3:
+		var gt := _art_of(sel)
+		if gt != null:
+			var sz := gt.get_size() * PX
+			draw_texture_rect(gt, Rect2((box.position + Vector2(175 - sz.x / 2.0, 140 - sz.y)).round(), sz), false)
+	else:
+		_draw_dot("item_" + String(THING_ART.get(sel, "")), box.position + Vector2(175, 84))
+	_txt(f, box.position + Vector2(20, 184), sel, 24, INK, 310, HORIZONTAL_ALIGNMENT_CENTER)
+	draw_multiline_string(f, box.position + Vector2(28, 226), _bag_text(sel), HORIZONTAL_ALIGNMENT_LEFT, 296, 18, 12, INK)
+
+# 동료 얼굴: 그림 위쪽 가운데만 잘라서
+func _draw_face(who: String, r: Rect2) -> void:
+	var t := _art_of(who)
+	if t == null:
+		return
+	var w := minf(t.get_width(), r.size.x / PX)
+	var h := minf(t.get_height(), r.size.y / PX)
+	var src := Rect2(floorf((t.get_width() - w) / 2.0), 0, w, h)
+	draw_texture_rect_region(t, Rect2(r.position + ((r.size - src.size * PX) / 2.0).round(), src.size * PX), src)
 
 # ================= 상점 / 이벤트 / 쉼터 =================
 var room_title := ""
@@ -2851,7 +3163,7 @@ func _new_offer() -> void:
 func _shop_ui() -> void:
 	_clear_ui()
 	if discard_mode:
-		var y := 150.0
+		var y := 160.0
 		var x := 80.0
 		for id in CARD_ORDER:
 			if int(owned.get(id, 0)) <= 0:
@@ -2859,9 +3171,9 @@ func _shop_ui() -> void:
 			_btn("%s (%d장)" % [CARDS[id]["name"], int(owned[id])], Vector2(x, y), Vector2(260, 40), _discard_card.bind(id), owned_total() <= 5)
 			y += 48
 			if y > 600:
-				y = 150.0
+				y = 160.0
 				x += 290.0
-		_btn("그만두기", Vector2(1040, 640), Vector2(200, 46), _shop_cancel_discard)
+		_btn("그만두기", Vector2(1026, 624), Vector2(200, 46), _shop_cancel_discard)
 		queue_redraw()
 		return
 	for i in shop_offer.size():
@@ -3086,11 +3398,15 @@ func _event_choice(c: int) -> void:
 	_room_buttons([["지도로 돌아가기", _show_map]])
 
 func _draw_room(f: Font) -> void:
+	_draw_scroll()
 	var info := "체력 %d · 한 토큰 %d · 재료 %d · 가진 카드 %d장 · 덱 최대 %d장" % [player_hp, han_tokens, materials, owned_total(), deck_max]
 	if mode == "shop":
-		draw_string(f, Vector2(80, 70), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 34)
-		draw_string(f, Vector2(80, 104), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.8, 0.8, 0.8))
-		draw_string(f, Vector2(80, 136), room_text, HORIZONTAL_ALIGNMENT_LEFT, 1100, 18, Color(0.95, 0.9, 0.7))
+		if not discard_mode:
+			_draw_ink_art("hut", Vector2(130, 600), 0.6)
+			_draw_ink_art("pine", Vector2(1150, 580), 0.6)
+		draw_string(f, Vector2(80, 76), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, INK)
+		draw_string(f, Vector2(80, 104), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK2)
+		draw_string(f, Vector2(80, 136), room_text, HORIZONTAL_ALIGNMENT_LEFT, 1100, 18, INK_RED)
 		if discard_mode:
 			return
 		for i in shop_offer.size():
@@ -3098,27 +3414,32 @@ func _draw_room(f: Font) -> void:
 		return
 	# 이벤트·쉼터: 가운데 상자
 	var box := Rect2(340, 110, 600, 230)
-	draw_rect(box, Color(0.12, 0.12, 0.17))
-	draw_rect(box, Color(0.5, 0.45, 0.65), false, 2.0)
-	draw_string(f, Vector2(370, 160), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32)
-	draw_multiline_string(f, Vector2(370, 205), room_text, HORIZONTAL_ALIGNMENT_LEFT, 540, 19, 5)
-	draw_string(f, Vector2(370, 325), info, HORIZONTAL_ALIGNMENT_LEFT, 560, 15, Color(0.75, 0.75, 0.75))
+	_draw_ink_art("mountain", Vector2(180, 200), 0.55)
+	_draw_ink_art("cloud", Vector2(1090, 170), 0.55)
+	_draw_ink_art("pine", Vector2(150, 580), 0.6)
+	_draw_ink_art("river", Vector2(1110, 610), 0.55)
+	draw_rect(box, Color(1, 0.98, 0.9, 0.6))
+	draw_rect(box, INK2, false, 2.0)
+	_draw_dot("node_rest" if mode == "rest" else "node_event", Vector2(890, 150))
+	draw_string(f, Vector2(370, 160), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
+	draw_multiline_string(f, Vector2(370, 205), room_text, HORIZONTAL_ALIGNMENT_LEFT, 540, 19, 5, INK)
+	draw_string(f, Vector2(370, 325), info, HORIZONTAL_ALIGNMENT_LEFT, 560, 15, INK2)
 
 func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 	var c: Dictionary = CARDS[id]
 	var attack: bool = c["type"] == "attack"
-	var strip := Color(0.95, 0.55, 0.2) if attack else Color(0.6, 0.45, 0.95)
-	draw_rect(r, Color(0.13, 0.14, 0.19))
+	var strip := _card_type_color(c)
+	draw_rect(r, Color(0.99, 0.96, 0.86))
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), strip)
-	draw_rect(r, Color(0.35, 0.37, 0.45), false, 1.5)
-	draw_string(f, r.position + Vector2(14, 44), c["name"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 22)
+	draw_rect(r, INK, false, 2.0)
+	draw_string(f, r.position + Vector2(14, 44), c["name"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 22, INK)
 	var cost := "행동%d 한%d" % [int(c.get("act", 1)), int(c.get("han", 1 if attack else 0))]
 	var sub: String = ("공격 · " + KIND_LABEL.get(c["kind"], "") + " · " + cost) if attack else (("한 풀기 · " + c["method"] + " · 행동1") if c["type"] == "soothe" else (("동료 카드 · " if c["type"] == "ally" else "기술 · ") + cost))
 	if c.has("pat") or c.has("trait"):
 		sub = "귀신 능력 · " + (KIND_LABEL.get(c["kind"], "") + " · " if attack else "") + cost
-	draw_string(f, r.position + Vector2(14, 70), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 14, Color(0.8, 0.8, 0.85))
-	draw_multiline_string(f, r.position + Vector2(14, 100), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 16, 4)
-	draw_string(f, r.position + Vector2(14, r.size.y - 14), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.65, 0.65, 0.7))
+	draw_string(f, r.position + Vector2(14, 70), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 14, strip)
+	draw_multiline_string(f, r.position + Vector2(14, 100), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 16, 4, INK)
+	draw_string(f, r.position + Vector2(14, r.size.y - 14), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK2)
 
 # ================= 보이게 하기 =================
 func _float(text: String, at: Vector2, col: Color) -> void:
@@ -3194,6 +3515,8 @@ func _process(delta: float) -> void:
 			e["t"] = float(e["t"]) + delta * float(e["speed"])
 		fx_list = fx_list.filter(func(e): return not _fx_done(e))
 		queue_redraw()
+	elif mode == "map":
+		queue_redraw()   # 갈 수 있는 곳이 은은하게 빛나게
 	elif mode == "battle" and (blocking or reflecting or (not stains.is_empty() and _stain_fx() != "")):
 		queue_redraw()
 	if mode == "battle" and not card_btns.is_empty():
@@ -3355,10 +3678,10 @@ func _show_records() -> void:
 	_clear_ui()
 	var pages := maxi(1, ceili(runs.size() / 3.0))
 	rec_page = clampi(rec_page, 0, pages - 1)
-	_btn("돌아가기", Vector2(1120, 20), Vector2(140, 40), _close_records)
-	_btn("◀ 최근", Vector2(30, 660), Vector2(120, 40), _rec_turn.bind(-1), rec_page <= 0)
-	_btn("이전 ▶", Vector2(160, 660), Vector2(120, 40), _rec_turn.bind(1), rec_page >= pages - 1)
-	_btn("전부 복사하기", Vector2(300, 660), Vector2(180, 40), _copy_records, runs.is_empty())
+	_btn("돌아가기", Vector2(1080, 40), Vector2(140, 42), _close_records)
+	_btn("◀ 최근", Vector2(60, 636), Vector2(120, 42), _rec_turn.bind(-1), rec_page <= 0)
+	_btn("이전 ▶", Vector2(190, 636), Vector2(120, 42), _rec_turn.bind(1), rec_page >= pages - 1)
+	_btn("전부 복사하기", Vector2(330, 636), Vector2(180, 42), _copy_records, runs.is_empty())
 	queue_redraw()
 
 func _rec_turn(d: int) -> void:
@@ -3390,19 +3713,19 @@ func _show_result() -> void:
 	queue_redraw()
 
 func _draw_records(f: Font) -> void:
-	draw_string(f, Vector2(30, 46), "전투 기록 (최근 판부터, 모두 %d판)" % runs.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 26)
+	draw_string(f, Vector2(60, 72), "전투 기록 (최근 판부터, 모두 %d판)" % runs.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK)
 	if runs.is_empty():
-		draw_string(f, Vector2(30, 110), "아직 끝난 판이 없어요. 우두머리를 넘거나 쓰러지면 기록돼요.", HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
-	var y := 100.0
+		draw_string(f, Vector2(60, 130), "아직 끝난 판이 없어요. 우두머리를 넘거나 쓰러지면 기록돼요.", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
+	var y := 122.0
 	for n in 3:
 		var i := runs.size() - 1 - (rec_page * 3 + n)
 		if i < 0:
 			break
-		draw_rect(Rect2(24, y - 22, 1230, 170), Color(1, 1, 1, 0.05))
-		draw_multiline_string(f, Vector2(36, y), run_text(runs[i]), HORIZONTAL_ALIGNMENT_LEFT, 1200, 16, 8)
-		y += 182
+		draw_rect(Rect2(50, y - 22, 1180, 164), Color(0.45, 0.3, 0.2, 0.1))
+		draw_multiline_string(f, Vector2(64, y), run_text(runs[i]), HORIZONTAL_ALIGNMENT_LEFT, 1150, 16, 8, INK)
+		y += 174
 	if message != "" and message.begins_with("기록을"):
-		draw_string(f, Vector2(500, 686), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.6, 1, 0.6))
+		draw_string(f, Vector2(560, 664), message, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK_RED)
 
 
 # ================= 칸 이름 (A1 ~ I5) =================
@@ -3516,9 +3839,12 @@ var ghost_tex_cache := {}
 var minion_tex: Texture2D = null
 
 func _ghost_tex(boss: bool) -> Texture2D:
+	return _art_of(String(g["name"]), boss)
+
+func _art_of(who: String, boss := false) -> Texture2D:
 	var key := ""
 	for pair in GHOST_ART:
-		if pair[0] in String(g["name"]):
+		if pair[0] in who:
 			key = pair[1]
 			break
 	if boss and key == "mirror":
