@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-25 상태 이상과 항아리 2"
+const VERSION := "12-25 덱 나누기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -672,61 +672,55 @@ func deck_total() -> int:
 	return t
 
 # ================= 덱 고르기 화면 =================
+# 가진 카드만, 왼쪽은 공격(기술도 함께), 오른쪽은 한 풀기
 func _show_deck_screen() -> void:
 	mode = "deck"
 	_clear_ui()
-	var y0 := 108.0
-	var deck_list: Array = _deck_list()
-	if phone:
-		var pages := maxi(1, ceili(deck_list.size() / 10.0))
-		deck_page = clampi(deck_page, 0, pages - 1)
-		for i in mini(10, deck_list.size() - deck_page * 10):
-			var pid: String = deck_list[deck_page * 10 + i]
-			var pp := _deck_spot(i)
-			var pc: int = deck_counts.get(pid, 0)
-			_btn("-", pp + Vector2(0, 8), Vector2(60, 64), _change_count.bind(pid, -1), pc <= 0)
-			_btn("+", pp + Vector2(180, 8), Vector2(60, 64), _change_count.bind(pid, 1), pc >= mini(COPY_MAX, int(owned.get(pid, 0))) or deck_total() >= deck_max)
-		_btn("◀ 앞", Vector2(560, 610), Vector2(130, 62), _deck_flip.bind(-1), deck_page <= 0)
-		_btn("뒤 ▶", Vector2(700, 610), Vector2(130, 62), _deck_flip.bind(1), deck_page >= pages - 1)
-		_btn("싸우러 가기", Vector2(960, 610), Vector2(260, 62), _start_battle, deck_total() == 0)
-		queue_redraw()
-		return
-	var per := _deck_rows(deck_list.size())
-	for i in deck_list.size():
-		var id: String = deck_list[i]
-		var col := floori(float(i) / per)
-		var row := i % per
-		var x := 54.0 + col * 596.0
-		var y := y0 + row * _deck_step(per)
+	var pages := _deck_pages()
+	deck_page = clampi(deck_page, 0, pages - 1)
+	for sp in _deck_spots():
+		var id: String = sp[0]
+		var at: Vector2 = sp[1]
 		var cnt: int = deck_counts.get(id, 0)
-		var bh := minf(36.0, _deck_step(per) - 4.0)
-		_btn("-", Vector2(x, y), Vector2(36, bh), _change_count.bind(id, -1), cnt <= 0)
-		_btn("+", Vector2(x + 40, y), Vector2(36, bh), _change_count.bind(id, 1), cnt >= mini(COPY_MAX, int(owned.get(id, 0))) or deck_total() >= deck_max)
-	_btn("싸우러 가기", Vector2(1016, 616), Vector2(210, 56), _start_battle, deck_total() == 0)
+		var full := cnt >= mini(COPY_MAX, int(owned.get(id, 0))) or deck_total() >= deck_max
+		if phone:
+			_btn("-", at + Vector2(0, 8), Vector2(60, 64), _change_count.bind(id, -1), cnt <= 0)
+			_btn("+", at + Vector2(180, 8), Vector2(60, 64), _change_count.bind(id, 1), full)
+		else:
+			_btn("-", at, Vector2(36, 36), _change_count.bind(id, -1), cnt <= 0)
+			_btn("+", at + Vector2(40, 0), Vector2(36, 36), _change_count.bind(id, 1), full)
+	if pages > 1:
+		_btn("◀ 앞", Vector2(560, 616), Vector2(130, 56), _deck_flip.bind(-1), deck_page <= 0)
+		_btn("뒤 ▶", Vector2(700, 616), Vector2(130, 56), _deck_flip.bind(1), deck_page >= pages - 1)
+	_btn("싸우러 가기", Vector2(960, 616), Vector2(260, 56), _start_battle, deck_total() == 0)
 	queue_redraw()
-
-func _deck_spot(i: int) -> Vector2:
-	return Vector2(54.0 + floori(i / 5.0) * 594.0, 112.0 + (i % 5) * 97.0)
 
 func _deck_flip(d: int) -> void:
 	deck_page += d
 	_show_deck_screen()
 
-# 덱 화면 목록: 기본 카드 전부 + 가진 동료·귀신 능력 카드
+# 가진 카드 목록
 func _deck_list() -> Array:
-	var out: Array = CARD_ORDER.duplicate()
-	for id in GHOST_CARD_ORDER:
-		if int(owned.get(id, 0)) > 0:
-			out.append(id)
-	if phone:   # 폰은 자리가 좁으니 가진 카드만
-		out = out.filter(func(k): return int(owned.get(k, 0)) > 0)
+	return (CARD_ORDER + GHOST_CARD_ORDER).filter(func(k): return int(owned.get(k, 0)) > 0)
+
+func _deck_side(soothe: bool) -> Array:
+	return _deck_list().filter(func(k): return (CARDS[k]["type"] == "soothe") == soothe)
+
+func _deck_per() -> int:
+	return 5 if phone else 10
+
+func _deck_pages() -> int:
+	return maxi(1, ceili(maxi(_deck_side(false).size(), _deck_side(true).size()) / float(_deck_per())))
+
+# 지금 쪽에 보이는 [카드, 자리]
+func _deck_spots() -> Array:
+	var out := []
+	var per := _deck_per()
+	for side in 2:
+		var list := _deck_side(side == 1).slice(deck_page * per, (deck_page + 1) * per)
+		for i in list.size():
+			out.append([list[i], Vector2(54.0 + side * 594.0, 134.0 + i * (95.0 if phone else 47.0))])
 	return out
-
-func _deck_rows(n: int) -> int:
-	return maxi(10, ceili(n / 2.0))
-
-func _deck_step(per: int) -> float:
-	return minf(46.0, 500.0 / per)
 
 func _change_count(id: String, d: int) -> void:
 	deck_counts[id] = clampi(int(deck_counts.get(id, 0)) + d, 0, mini(COPY_MAX, int(owned.get(id, 0))))
@@ -2949,39 +2943,29 @@ func _next_names() -> String:
 func _draw_deck_screen(f: Font) -> void:
 	_draw_scroll()
 	draw_string(f, Vector2(60, 66), "덱 짜기 — 다음 귀신: " + _next_names(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
-	draw_string(f, Vector2(60, 92), "카드 %d / %d장 (한 종류 최대 %d장, 가진 만큼만)" % [deck_total(), deck_max, COPY_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
-	var deck_list: Array = _deck_list()
-	if phone:
-		for i in mini(10, deck_list.size() - deck_page * 10):
-			var pid: String = deck_list[deck_page * 10 + i]
-			var pc: Dictionary = CARDS[pid]
-			var pp := _deck_spot(i)
-			var have: int = owned.get(pid, 0)
-			var pa := 1.0 if have > 0 else 0.35
-			if card_icons.has(pid):
-				draw_texture_rect(card_icons[pid], Rect2(pp + Vector2(69, 4), card_icons[pid].get_size() * PX), false, Color(1, 1, 1, pa))
-			draw_rect(Rect2(pp + Vector2(68, 3), Vector2(104, 74)), Color(_card_type_color(pc), pa), false, 2.0)
-			draw_string(f, pp + Vector2(250, 24), "%s  %d/%d장" % [pc["name"], int(deck_counts.get(pid, 0)), have], HORIZONTAL_ALIGNMENT_LEFT, 334, 22, Color(_card_type_color(pc), pa))
-			draw_multiline_string(f, pp + Vector2(250, 48), pc["desc"], HORIZONTAL_ALIGNMENT_LEFT, 334, 18, 2, Color(INK, pa))
-		_wrap(f, 60, 604, 480, message, 19, INK_RED)
-		return
-	var per := _deck_rows(deck_list.size())
-	for i in deck_list.size():
-		var id: String = deck_list[i]
+	draw_string(f, Vector2(60, 92), "카드 %d / %d장 (한 종류 최대 %d장)" % [deck_total(), deck_max, COPY_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
+	for side in 2:
+		var x := 54.0 + side * 594.0
+		var hc: Color = _card_type_color({"type": "soothe" if side == 1 else "attack"})
+		draw_string(f, Vector2(x, 122), "한 풀기 카드" if side == 1 else "공격 카드", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, hc)
+		draw_rect(Rect2(x, 128, 574, 2), Color(hc, 0.6))
+	for sp in _deck_spots():
+		var id: String = sp[0]
+		var at: Vector2 = sp[1]
 		var c: Dictionary = CARDS[id]
-		var col := floori(float(i) / per)
-		var row := i % per
-		var x := 54.0 + col * 596.0
-		var y := 108.0 + row * _deck_step(per)
+		var col := _card_type_color(c)
 		var cnt: int = deck_counts.get(id, 0)
-		var tag: String = c.get("role", KIND_LABEL.get(c.get("kind", ""), "기술")) if c["type"] != "soothe" else c["method"]
-		var color := _card_type_color(c)
-		var own: int = owned.get(id, 0)
-		if own == 0:
-			color = Color(INK2, 0.45)
-		draw_string(f, Vector2(x + 86, y + 24), "%d/%d장  %s [%s] %s" % [cnt, own, c["name"], tag, c["desc"]], HORIZONTAL_ALIGNMENT_LEFT, 505, 15, color)
+		if phone:
+			if card_icons.has(id):
+				draw_texture_rect(card_icons[id], Rect2(at + Vector2(69, 4), card_icons[id].get_size() * PX), false)
+			draw_rect(Rect2(at + Vector2(68, 3), Vector2(104, 74)), col, false, 2.0)
+			draw_string(f, at + Vector2(250, 24), "%s  %d/%d장" % [c["name"], cnt, int(owned[id])], HORIZONTAL_ALIGNMENT_LEFT, 334, 22, col)
+			draw_multiline_string(f, at + Vector2(250, 48), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, 330, 18, 2, INK)
+		else:
+			var tag: String = c["method"] if c["type"] == "soothe" else c.get("role", KIND_LABEL.get(c.get("kind", ""), "기술"))
+			draw_string(f, at + Vector2(86, 24), "%d/%d장  %s [%s] %s" % [cnt, int(owned[id]), c["name"], tag, c["desc"]], HORIZONTAL_ALIGNMENT_LEFT, 500, 15, col)
 	if message != "":
-		draw_string(f, Vector2(60, 640), message, HORIZONTAL_ALIGNMENT_LEFT, 940, 17, INK_RED)
+		draw_string(f, Vector2(60, 650), message, HORIZONTAL_ALIGNMENT_LEFT, 480 if _deck_pages() > 1 else 880, fs(16), INK_RED)
 
 
 # ================= 지도 =================
