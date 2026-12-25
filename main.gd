@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 저장과 큰 구름"
+const VERSION := "12-26 피해 숫자표"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -2659,7 +2659,6 @@ func _on_card(i: int) -> void:
 func _on_end_turn() -> void:
 	aim = -1
 	info_on = ""
-	tile_hold = NO_HEX
 	jar_sel = -1
 	jar_aim = -1
 	# 턴을 끝내면: 빙의로 끌려감 → 화상 → 귀신 차례
@@ -2731,13 +2730,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			hover_hex = hh
 			queue_redraw()
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and tile_hold != NO_HEX:
-		# 바로 옆의 표시된 칸: 짧게 누르면 이동, 꾹 누르면 설명
-		var th := tile_hold
-		tile_hold = NO_HEX
-		if tile_hold_t < HOLD_SEC and pixel_to_hex(event.position) == th:
-			_walk(th)
-		return
 	if event is InputEventMouseButton and event.pressed:
 		if info_on == "ghost":
 			info_on = ""
@@ -2794,10 +2786,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			_play_card(idx, h)
 		elif h in cells and _foe_at(h) < 0 and _minion_at(h) < 0 and dist(h, player) == 1 and can_move():
-			if not _tile_lines(h).is_empty():
-				tile_hold = h
-				tile_hold_t = 0.0
-				queue_redraw()
+			# 바로 옆의 표시된 칸: 처음 누르면 설명, 한 번 더 누르면 이동
+			if not _tile_lines(h).is_empty() and not (was_tile and info_hex == h):
+				info_on = "tile"
+				info_hex = h
+				_build_battle_ui()
 				return
 			_walk(h)
 			return
@@ -2822,8 +2815,6 @@ func _walk(h: Vector2i) -> void:
 # ================= 칸 설명 =================
 const NO_HEX := Vector2i(99, 99)
 var info_hex := NO_HEX
-var tile_hold := NO_HEX
-var tile_hold_t := 0.0
 
 # 이 칸에 있는 특별한 것들의 설명 [글, 색, 크기]. 아무것도 없으면 빈 목록
 func _tile_lines(h: Vector2i) -> Array:
@@ -4012,12 +4003,6 @@ func _process(delta: float) -> void:
 				if is_instance_valid(card_btns[ci]):
 					card_btns[ci].position = card_rect(ci).position
 			queue_redraw()
-	if tile_hold != NO_HEX and tile_hold_t < HOLD_SEC:
-		tile_hold_t += delta
-		if tile_hold_t >= HOLD_SEC:
-			info_on = "tile"
-			info_hex = tile_hold
-			queue_redraw()
 	if hold_idx >= 0 and tip_idx < 0:
 		hold_time += delta
 		if hold_time >= HOLD_SEC:
@@ -4440,6 +4425,29 @@ func _paint_cards(f: Font) -> void:
 func _paint_one_card(f: Font, i: int) -> void:
 	_paint_card(f, hand[i], card_rect(i), aim == i, game_over or not can_afford(hand[i]))
 
+# 카드 설명에서 피해만 뽑아 짧게 (숫자를 바꾸면 여기도 저절로 바뀜)
+var power_cache := {}
+func _power_text(c: Dictionary) -> String:
+	var d: String = c["desc"]
+	if power_cache.has(d):
+		return power_cache[d]
+	var out := "피해 없음" if c["type"] == "attack" else ""
+	var re := RegEx.create_from_string("피해 (\\d+)(?!\\d|배|\\.\\d)")
+	var m := re.search(d)
+	if m != null:
+		out = "피해 " + m.get_string(1)
+		if "두 번" in d:
+			out += "×2"
+		elif "세 번" in d:
+			out += "×3"
+		var up := RegEx.create_from_string("(?:화상이면|아래면) (\\d+)").search(d)
+		if up != null:
+			out += "~" + up.get_string(1)
+		if "칸마다 피해" in d:
+			out = "칸마다 " + m.get_string(1)
+	power_cache[d] = out
+	return out
+
 # 카드 한 장 (싸움의 손패와 덱 짜기에서 같이 씀)
 func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false, ci: CanvasItem = self) -> void:
 	var c: Dictionary = CARDS[id]
@@ -4464,6 +4472,14 @@ func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false, c
 	else:
 		ci.draw_string(f, art.position + Vector2(0, 58), String(c["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, art.size.x, 40, frame.lightened(0.2))
 	ci.draw_rect(art, frame.darkened(0.2), false, 2.0)
+	# 피해 숫자표 (그림 오른쪽 아래)
+	var pw := _power_text(c)
+	if pw != "":
+		var psz := 15 if not phone else 17
+		var pwid := f.get_string_size(pw, HORIZONTAL_ALIGNMENT_LEFT, -1, psz).x + 10
+		var pr := Rect2(art.end - Vector2(pwid, 22), Vector2(pwid, 22))
+		ci.draw_rect(pr, Color(0.1, 0.05, 0.07, 0.88))
+		ci.draw_string(f, pr.position + Vector2(5, 17), pw, HORIZONTAL_ALIGNMENT_LEFT, -1, psz, Color(1, 0.62, 0.5) if pw != "피해 없음" else Color(0.75, 0.75, 0.78))
 	# 이름 띠
 	var nb := Rect2(inner.position.x, art.end.y + 4, inner.size.x, 22)
 	ci.draw_rect(nb, frame)
@@ -4540,6 +4556,8 @@ func _draw_info_popup(f: Font) -> void:
 		if lines.is_empty():
 			info_on = ""
 			return
+		if dist(info_hex, player) == 1 and can_move() and info_hex in cells and _foe_at(info_hex) < 0 and _minion_at(info_hex) < 0:
+			lines.append(["한 번 더 누르면 여기로 움직여요", Color(0.6, 0.9, 1.0), 14])
 	elif info_on == "attack":
 		if info_idx < 0 or info_idx >= foes.size() or String(_foe(info_idx, "foe_end")) != "":
 			info_on = ""
