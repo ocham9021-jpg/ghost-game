@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 피해 숫자표"
+const VERSION := "12-26 물건 줍기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -211,7 +211,8 @@ const RELICS := {
 }
 var action_tokens := ACTION_PER_TURN
 var han_tokens := 3
-var items_left: Array = ITEMS.duplicate()
+var items: Array = []             # 가진 물건 (제물상에 올림). 다음 싸움에도 갖고 있음
+var things := {}                 # 싸움판에 놓인 물건: 칸 -> 이름
 var item_pick := 0
 var luck_objects: Array = ["복주머니"]
 var boost := false
@@ -383,7 +384,7 @@ func _ready() -> void:
 		var fp := "res://art/cards/frame_%s.png" % (fk if fk != "guard" else "ally")
 		if ResourceLoader.exists(fp):
 			card_frames[fk] = load(fp)
-	for mk in ["mark_danger", "mark_charge", "mark_chase", "mark_arrow", "mark_move", "mark_ink", "item_stain", "item_talisman", "item_rope", "item_fire", "item_water"]:
+	for mk in ["mark_danger", "mark_charge", "mark_chase", "mark_arrow", "mark_move", "mark_ink", "item_stain", "item_talisman", "item_rope", "item_fire", "item_water"] + THING_ART.values().map(func(a): return "thing_" + a):
 		var mp := "res://art/marks/%s.png" % mk
 		if ResourceLoader.exists(mp):
 			marks[mk] = load(mp)
@@ -416,6 +417,7 @@ func _ready() -> void:
 		_fit.call_deferred()
 	_load_runs()
 	run = {"date": Time.get_datetime_string_from_system(false, true), "result": "", "battles": [], "card_use": {}}
+	items = _some_things(2)
 	if not _load_game():
 		_make_map()
 	_show_map()
@@ -464,7 +466,7 @@ func _restart() -> void:
 # ================= 이어 하기 (지도에 있을 때마다 저장) =================
 const GAME_PATH := "user://game.save"
 const GAME_VARS := ["deck_counts", "owned", "deck_max", "map_nodes", "map_path", "cur_floor", "cur_node", "turn", "player_hp", "action_max",
-	"relics", "first_turn_han_mod", "luck_objects", "materials", "empty_jars", "shards", "jars", "run"]
+	"relics", "first_turn_han_mod", "luck_objects", "materials", "empty_jars", "shards", "jars", "items", "run"]
 var new_ask := false             # 「처음부터」를 한 번 누름
 
 func _save_game() -> void:
@@ -855,6 +857,13 @@ func _deck_tap(side: int, id: String) -> void:
 		_change_count(id, 1)
 	queue_redraw()
 
+# 카드 오른쪽 위 장수
+func _count_badge(ci: CanvasItem, f: Font, r: Rect2, n: int) -> void:
+	var c := Vector2(r.end.x - 4, r.position.y + 4)
+	ci.draw_circle(c, 17, INK)
+	ci.draw_circle(c, 15, Color(0.99, 0.95, 0.82) if n > 0 else Color(0.6, 0.56, 0.5))
+	ci.draw_string(f, c + Vector2(-17, 7), "×%d" % n, HORIZONTAL_ALIGNMENT_CENTER, 34, 18, INK)
+
 func _deck_paint(v: Control, side: int) -> void:
 	var f := KFONT
 	var list := _deck_cards(side)
@@ -868,11 +877,7 @@ func _deck_paint(v: Control, side: int) -> void:
 		var cnt := int(deck_counts.get(id, 0))
 		var n := cnt if side == 1 else int(owned[id]) - cnt
 		_paint_card(f, id, r, false, n <= 0, v)
-		# 오른쪽 위: 덱에 든 장수 / 아직 남은 장수
-		var c := Vector2(r.end.x - 4, r.position.y + 4)
-		v.draw_circle(c, 17, INK)
-		v.draw_circle(c, 15, Color(0.99, 0.95, 0.82) if n > 0 else Color(0.6, 0.56, 0.5))
-		v.draw_string(f, c + Vector2(-17, 7), "×%d" % n, HORIZONTAL_ALIGNMENT_CENTER, 34, 18, INK)
+		_count_badge(v, f, r, n)
 	var far := _deck_far(side)
 	if far > 0.0:   # 넘길 것이 더 있으면 옆에 막대
 		var h := 450.0 * 450.0 / (450.0 + far)
@@ -1207,7 +1212,7 @@ func _start_battle() -> void:
 		han_tokens += 1
 	aim = -1
 	draw_pile.clear(); discard.clear(); hand.clear()
-	items_left = ITEMS.duplicate()
+	things.clear()
 	item_pick = 0
 	battle_log = []
 	var where := []
@@ -1228,6 +1233,7 @@ func _start_battle() -> void:
 		for mm in minions:
 			mp.append(mm["pos"])
 		battle_log.append("%d턴 잡귀 %d마리: %s" % [turn, minions.size(), tiles_text(mp)])
+	_place_things()
 	_plan_all()
 	message = "【%s】 %s 등장! 카드를 눌러 범위를 보고, 칸을 클릭해 쓰세요" % [g["grade"], g["name"]]
 	if _is_pair():
@@ -1503,9 +1509,9 @@ func luck_bonus() -> int:
 	return bonus
 
 func current_item() -> String:
-	if items_left.is_empty():
+	if items.is_empty():
 		return ""
-	return items_left[item_pick % items_left.size()]
+	return items[item_pick % items.size()]
 
 func card_bonus(id: String) -> int:
 	match id:
@@ -1558,7 +1564,7 @@ func _soothe(id: String) -> bool:
 	var it := ""
 	if id == "altar":
 		it = current_item()
-		items_left.erase(it)
+		items.erase(it)
 	if not mugarok.has(g["name"]):
 		mugarok[g["name"]] = {}
 	mugarok[g["name"]][m] = g["react"][m]
@@ -2582,7 +2588,7 @@ func _build_battle_ui() -> void:
 	_btn("버린\n카드\n%d" % discard.size(), Vector2(958, 618), Vector2(64, 92), _on_pile.bind("discard"))
 	_btn("턴 끝", Vector2(1030, by), Vector2(bw * 2 + 10, bh), _on_end_turn, game_over)
 	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(tx, 636 if not phone else 592), Vector2(tw, 34 if not phone else 56), _on_pick,
-		game_over or items_left.size() < 2)
+		game_over or items.size() < 2)
 	if game_over and not winning:
 		var gy := 676.0 if not phone else 530.0
 		_btn("전투 기록", Vector2(1030, gy), Vector2(bw, 36 if not phone else 54), _show_records)
@@ -2620,20 +2626,25 @@ func _draw_pile_view(f: Font) -> void:
 		cnt[id] = int(cnt.get(id, 0)) + 1
 	var ids := cnt.keys()
 	ids.sort_custom(func(a, b): return CARDS[a]["name"] < CARDS[b]["name"])
-	var h := 70.0 + maxf(1, ids.size()) * (32.0 if phone else 26.0)
-	var r := Rect2(470, 300 - h / 2.0, 340, h)
-	draw_rect(r, Color(0.08, 0.08, 0.12, 0.94))
+	var cols := maxi(5, ceili(ids.size() / 2.0))
+	var w := 860.0
+	var h := 62.0 + (2 if ids.size() > cols else 1) * (CARD_SZ.y + 14.0)
+	var r := Rect2(640 - w / 2.0 if phone else 330.0, maxf(6.0, 262.0 - h / 2.0), w, h)
+	draw_rect(r, Color(0.08, 0.08, 0.12, 0.97))
 	draw_rect(r, Color(0.7, 0.7, 0.8), false, 2.0)
 	var title := ("뽑을 덱 %d장 (순서는 비밀)" if pile_view == "draw" else "버린 카드 %d장") % src.size()
-	draw_string(f, r.position + Vector2(16, 30), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18))
+	draw_string(f, r.position + Vector2(20, 32), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(20))
+	draw_string(f, r.position + Vector2(20, 32), "아무 데나 누르면 닫혀요", HORIZONTAL_ALIGNMENT_RIGHT, w - 40, fs(13), Color(0.65, 0.65, 0.7))
 	if ids.is_empty():
-		draw_string(f, r.position + Vector2(16, 62), "비어 있어요", HORIZONTAL_ALIGNMENT_LEFT, -1, fs(16), Color(0.7, 0.7, 0.75))
-	var y := r.position.y + 62
-	for id in ids:
-		var kc: Color = KIND_COLOR.get(CARDS[id].get("kind", ""), Color(0.9, 0.9, 0.9))
-		draw_string(f, Vector2(r.position.x + 16, y), "%s × %d" % [CARDS[id]["name"], cnt[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, fs(16), kc)
-		y += 32 if phone else 26
-	draw_string(f, Vector2(r.position.x + 16, r.end.y - 10), "아무 데나 누르면 닫혀요", HORIZONTAL_ALIGNMENT_LEFT, -1, fs(12), Color(0.6, 0.6, 0.65))
+		draw_string(f, r.position + Vector2(20, 100), "비어 있어요", HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), Color(0.7, 0.7, 0.75))
+	# 종류가 많으면 카드를 조금씩 겹침
+	var step := minf(CARD_SZ.x + 20.0, (w - 56.0 - CARD_SZ.x) / maxf(1.0, cols - 1))
+	for i in ids.size():
+		var cr := Rect2(r.position + Vector2(24 + (i % cols) * step, 58 + floori(i / float(cols)) * (CARD_SZ.y + 12.0)), CARD_SZ)
+		_paint_card(f, ids[i], cr)
+		if step < CARD_SZ.x:   # 겹칠 때는 장수를 카드 왼쪽 아래에
+			cr = Rect2(cr.position + Vector2(24 - CARD_SZ.x, CARD_SZ.y - 24), CARD_SZ)
+		_count_badge(self, f, cr, int(cnt[ids[i]]))
 
 func _on_card(i: int) -> void:
 	if suppress_click:
@@ -2703,8 +2714,8 @@ func _on_end_turn() -> void:
 	_build_battle_ui()
 
 func _on_pick() -> void:
-	if not items_left.is_empty():
-		item_pick = (item_pick + 1) % items_left.size()
+	if not items.is_empty():
+		item_pick = (item_pick + 1) % items.size()
 		message = "제물상에 올릴 아이템: " + current_item()
 	_build_battle_ui()
 
@@ -2852,6 +2863,9 @@ func _tile_lines(h: Vector2i) -> Array:
 	if stains.has(h):
 		out.append(["한 얼룩 · %d턴 남음" % int(stains[h]), Color(0.8, 0.55, 1.0), 17])
 		out.append(["밟거나 위에 서 있으면 한 토큰 -1. 한 토큰이 없으면 체력 -%d" % HIT_DMG, Color(1, 1, 1), 14])
+	if things.has(h):
+		out.append(["놓인 물건 · %s" % things[h], Color(1, 0.9, 0.55), 17])
+		out.append(["이 칸을 밟으면 주워요. 「제물상」 카드로 귀신에게 줄 수 있어요", Color(1, 1, 1), 14])
 	if h in talismans:
 		out.append(["내 부적", Color(0.95, 0.82, 0.3), 17])
 		out.append(["귀신이 밟으면 진(陣) 피해 7", Color(1, 1, 1), 14])
@@ -3053,6 +3067,11 @@ func _draw() -> void:
 			draw_circle(mc2 + Vector2(-3, 1), 1.8, Color(0.1, 0.1, 0.15))
 			draw_circle(mc2 + Vector2(3, 1), 1.8, Color(0.1, 0.1, 0.15))
 		draw_string(KFONT, mc2 + Vector2(10, -8), str(int(mm["hp"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.8, 1))
+	for tk in things:
+		var tp := hex_to_pixel(tk).round()
+		draw_circle(tp, 27, Color(1, 0.9, 0.55, 0.16 + 0.08 * sin(fx_clock * 3.0)))
+		if not _mark("thing_" + String(THING_ART[things[tk]]), tp):
+			draw_string(f, tp + Vector2(-SIZE, 6), things[tk], HORIZONTAL_ALIGNMENT_CENTER, SIZE * 2, fs(14), Color(1, 0.9, 0.55))
 	for ts in traps:
 		if _mark("item_fire" if traps[ts] == "불" else "item_water", hex_to_pixel(ts).round()):
 			continue
@@ -3224,7 +3243,7 @@ func _draw_deck_screen(f: Font) -> void:
 
 
 # ================= 지도 =================
-const NODE_NAMES := {"ghost": "귀신", "pair": "귀신 둘", "elite": "강한 귀신", "shop": "상점", "event": "이벤트", "rest": "쉼터", "boss": "우두머리"}
+const NODE_NAMES := {"ghost": "귀신", "pair": "귀신 둘", "elite": "강한 귀신", "shop": "상점", "event": "이벤트", "house": "버려진 집", "rest": "쉼터", "boss": "우두머리"}
 const NODE_COLORS := {"ghost": Color(0.85, 0.85, 0.95), "pair": Color(0.55, 0.7, 1.0), "elite": Color(0.95, 0.35, 0.35), "shop": Color(0.95, 0.8, 0.3),
 	"event": Color(0.7, 0.5, 1.0), "rest": Color(0.4, 0.9, 0.5), "boss": Color(1.0, 0.2, 0.2)}
 
@@ -3245,15 +3264,16 @@ func _make_map() -> void:
 				t = "rest"
 			elif fl > 0:
 				var r := randi() % 100
-				if r < 40: 
+				if r < 40:
 					t = "ghost"
 					# 귀신 둘은 지도 중간부터, 한 지도에 많아야 하나
 					if fl >= 2 and not has_pair and randf() < PAIR_CHANCE:
 						t = "pair"
 						has_pair = true
-				elif r < 60: t = "event"
-				elif r < 72: t = "shop"
-				elif r < 84: t = "rest"
+				elif r < 54: t = "event"
+				elif r < 64: t = "house"
+				elif r < 74: t = "shop"
+				elif r < 85: t = "rest"
 				else: t = "elite"
 			var x := 640.0 if n == 1 else 340.0 + i * (600.0 / (n - 1))
 			row.append({"type": t, "x": x, "links": []})
@@ -3343,6 +3363,8 @@ func _enter_node(fl: int, i: int) -> void:
 			_open_event()
 		"rest":
 			_open_rest()
+		"house":
+			_open_house()
 
 func _draw_map(f: Font) -> void:
 	_draw_scroll()
@@ -3460,7 +3482,7 @@ func _bag_list() -> Array:
 					out.append(id)
 			return out
 		1:
-			return ITEMS.duplicate()
+			return items
 		2:
 			return relics + luck_objects
 	var jl := []
@@ -3474,7 +3496,7 @@ func _bag_list() -> Array:
 
 func _bag_text(k: String) -> String:
 	if bag_tab == 1:
-		return "「제물상」 카드로 귀신에게 바치는 물건이에요. 귀신이 바라는 물건이면 더 잘 통해요.\n\n싸움이 시작될 때마다 다시 채워져요."
+		return "「제물상」 카드로 귀신에게 바치는 물건이에요. 귀신이 바라는 물건이면 더 잘 통해요.\n\n싸움판에서 줍거나 버려진 집에서 얻고, 바치면 없어져요."
 	if bag_tab == 2:
 		if RELICS.has(k):
 			return "유물\n\n" + RELICS[k]
@@ -3712,6 +3734,19 @@ func _rest_choice(c: String) -> void:
 		message = "마음을 가다듬었어요. 다음 싸움 첫 턴 한 토큰 +2"
 	_show_map()
 
+# ---------- 버려진 집 ----------
+func _open_house() -> void:
+	mode = "event"
+	event_id = "house"
+	room_title = "버려진 집"
+	room_text = "먼지 쌓인 궤짝에 낡은 물건 세 개가 들어 있어요. 하나만 가져갈 수 있어요."
+	_room_buttons(_some_things(3).map(func(nm): return ["「%s」 가져가기" % nm, _take_thing.bind(nm)]))
+
+func _take_thing(nm: String) -> void:
+	items.append(nm)
+	message = "버려진 집에서 「%s」%s 챙겼어요" % [nm, _j(nm, "을", "를").trim_prefix(nm)]
+	_show_map()
+
 # ---------- 이벤트 ----------
 const EVENTS := ["shrine", "omikuji", "mahjong", "chapel", "gut", "fox", "taoist", "exorcist", "mountain"]
 
@@ -3879,7 +3914,7 @@ func _draw_room(f: Font) -> void:
 	# 이벤트·쉼터: 그림은 왼쪽이 주인공, 글은 오른쪽 쪽지에
 	_draw_place("rest" if mode == "rest" else event_id)
 	_draw_note(Rect2(664, 110, 560, 230))
-	_draw_dot("node_rest" if mode == "rest" else "node_event", Vector2(1176, 154))
+	_draw_dot("node_rest" if mode == "rest" else ("node_house" if event_id == "house" else "node_event"), Vector2(1176, 154))
 	draw_string(f, Vector2(690, 160), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(30), INK)
 	draw_multiline_string(f, Vector2(690, 214), room_text, HORIZONTAL_ALIGNMENT_LEFT, 510, fs(19), 4, INK)
 	draw_string(f, Vector2(690, 322), info, HORIZONTAL_ALIGNMENT_LEFT, 520, fs(15), INK2)
@@ -4431,7 +4466,7 @@ func _power_text(c: Dictionary) -> String:
 	var d: String = c["desc"]
 	if power_cache.has(d):
 		return power_cache[d]
-	var out := "피해 없음" if c["type"] == "attack" else ""
+	var out := "피해 0" if c["type"] == "attack" else ""
 	var re := RegEx.create_from_string("피해 (\\d+)(?!\\d|배|\\.\\d)")
 	var m := re.search(d)
 	if m != null:
@@ -4472,14 +4507,6 @@ func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false, c
 	else:
 		ci.draw_string(f, art.position + Vector2(0, 58), String(c["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, art.size.x, 40, frame.lightened(0.2))
 	ci.draw_rect(art, frame.darkened(0.2), false, 2.0)
-	# 피해 숫자표 (그림 오른쪽 아래)
-	var pw := _power_text(c)
-	if pw != "":
-		var psz := 15 if not phone else 17
-		var pwid := f.get_string_size(pw, HORIZONTAL_ALIGNMENT_LEFT, -1, psz).x + 10
-		var pr := Rect2(art.end - Vector2(pwid, 22), Vector2(pwid, 22))
-		ci.draw_rect(pr, Color(0.1, 0.05, 0.07, 0.88))
-		ci.draw_string(f, pr.position + Vector2(5, 17), pw, HORIZONTAL_ALIGNMENT_LEFT, -1, psz, Color(1, 0.62, 0.5) if pw != "피해 없음" else Color(0.75, 0.75, 0.78))
 	# 이름 띠
 	var nb := Rect2(inner.position.x, art.end.y + 4, inner.size.x, 22)
 	ci.draw_rect(nb, frame)
@@ -4500,11 +4527,19 @@ func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false, c
 	if c.has("role"):
 		tag = c["role"]
 		tag_col = {"쌓기": Color(0.98, 0.8, 0.45), "터뜨리기": Color(1.0, 0.58, 0.4), "특수": Color(0.5, 0.92, 0.82)}[tag]
-	var tw := f.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12
-	var tr := Rect2(nb.get_center().x - tw / 2.0, nb.end.y + 3, tw, 17)
+	# 속성표 옆에 피해 숫자표
+	var pw := _power_text(c)
+	var tw := f.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + (12 if pw == "" else 8)
+	var pwid := 0.0 if pw == "" else f.get_string_size(pw, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 8
+	var tr := Rect2(nb.get_center().x - (tw + pwid) / 2.0, nb.end.y + 3, tw, 17)
 	ci.draw_rect(tr, tag_col)
 	ci.draw_rect(tr, ink, false, 1.0)
-	ci.draw_string(f, tr.position + Vector2(6, 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+	ci.draw_string(f, tr.position + Vector2(6 if pw == "" else 4, 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+	if pw != "":
+		var pr := Rect2(tr.end.x, tr.position.y, pwid, 17)
+		ci.draw_rect(pr, Color(0.62, 0.16, 0.14))
+		ci.draw_rect(pr, ink, false, 1.0)
+		ci.draw_string(f, pr.position + Vector2(4, 13), pw, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.88))
 	# 설명
 	ci.draw_multiline_string(f, Vector2(inner.position.x + 8, tr.end.y + 14), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 14, 12, 3 if ftex == null else 2, Color(0.28, 0.22, 0.2))
 	if ftex != null:
@@ -4765,7 +4800,49 @@ func _do_possess() -> String:
 	_i_moved()
 	return "빙의! 귀신이 나를 끌고 갔어요. "
 
+# ---------- 물건 줍기 ----------
+func _some_things(n: int) -> Array:
+	var l := ITEMS.duplicate()
+	l.shuffle()
+	return l.slice(0, n)
+
+# 귀신이 바라는 물건 하나와 다른 물건 하나. 어느 쪽이 진짜인지는 안 알려 줌
+func _place_things() -> void:
+	things.clear()
+	var wants := []
+	for fo in foes:
+		wants.append(fo["g"].get("item", ""))
+	var names := [wants.pick_random(), ITEMS.filter(func(k): return not (k in wants)).pick_random()]
+	# 걸어서 갈 수 있는 칸 중에서
+	var seen := {player: 0}
+	var line := [player]
+	while not line.is_empty():
+		var at: Vector2i = line.pop_front()
+		for d in DIRS:
+			var h: Vector2i = at + d
+			if h in cells and not seen.has(h):
+				seen[h] = int(seen[at]) + 1
+				line.append(h)
+	var spots := seen.keys().filter(func(h): return int(seen[h]) >= 2 and _foe_at(h) < 0 and _minion_at(h) < 0)
+	spots.shuffle()
+	for nm in names:
+		for h in spots:
+			if not things.has(h) and things.keys().all(func(o): return dist(o, h) >= 3):
+				things[h] = nm
+				break
+
+func _pick_thing() -> void:
+	if not things.has(player) or game_over:
+		return
+	var nm: String = things[player]
+	things.erase(player)
+	items.append(nm)
+	message += "  「%s」%s 주웠어요!" % [nm, _j(nm, "을", "를").trim_prefix(nm)]
+	_float("%s 주움" % nm, hex_to_pixel(player) + Vector2(-34, -58), Color(1, 0.9, 0.55))
+	battle_log.append("%d턴 나: 물건 「%s」 주움 (%s)" % [turn, nm, tile_name(player)])
+
 func _i_moved() -> void:
+	_pick_thing()
 	moved_now = true
 	var n := int(my_st.get("얽힘", 0))
 	if n > 0 and not tangle_me:
