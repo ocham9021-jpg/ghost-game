@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-25 카드 그림"
+const VERSION := "12-25 장소 그림"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -453,11 +453,11 @@ func _plank_style(b: Button) -> void:
 	b.add_theme_stylebox_override("normal", _plank_box(Color(1.14, 1.14, 1.14)))
 	b.add_theme_stylebox_override("hover", _plank_box(Color(1.35, 1.3, 1.2)))
 	b.add_theme_stylebox_override("pressed", _plank_box(Color(0.8, 0.76, 0.74)))
-	b.add_theme_stylebox_override("disabled", _plank_box(Color(0.75, 0.72, 0.7, 0.55)))
+	b.add_theme_stylebox_override("disabled", _plank_box(Color(0.72, 0.7, 0.7)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(k, INK)
-	b.add_theme_color_override("font_disabled_color", Color(INK, 0.45))
+	b.add_theme_color_override("font_disabled_color", Color(INK, 0.7))
 	if b.size.x < 60:   # 작은 단추(+, -)는 못 없는 나무 조각으로
 		for k in ["normal", "hover", "pressed", "disabled"]:
 			var sb := StyleBoxFlat.new()
@@ -530,6 +530,25 @@ func _draw_land() -> void:
 		var t := _mtex(part[0])
 		if t != null:
 			draw_texture_rect(t, Rect2(part[1], t.get_size() * PX), false, Color(1, 1, 1, part[2]))
+
+# 두루마리를 가득 채우는 장소 그림 616×328칸 (res://art/places/<id>.png)
+var place_cache := {}
+func _draw_place(id: String) -> bool:
+	if not place_cache.has(id):
+		var path := "res://art/places/%s.png" % id
+		place_cache[id] = load(path) if ResourceLoader.exists(path) else null
+	var t: Texture2D = place_cache[id]
+	if t == null:
+		_draw_land()
+		return false
+	draw_texture_rect(t, Rect2(Vector2(24, 32), t.get_size() * PX), false)
+	return true
+
+# 그림 위에서 글씨가 잘 보이게 까는 한지 쪽지
+func _draw_note(r: Rect2, a := 0.94) -> void:
+	draw_rect(r, Color(0.99, 0.95, 0.82, a))
+	draw_rect(r, INK, false, 2.0)
+	draw_rect(r.grow(-6), Color(INK2, 0.5), false, 2.0)
 
 func _txt(f: Font, at: Vector2, t: String, sz: int, col := INK, w := -1.0, al := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	draw_string(f, at, t, al, w, sz, col)
@@ -3140,7 +3159,7 @@ func _room_buttons(list: Array, y0 := 360.0) -> void:
 	_clear_ui()
 	var y := y0
 	for item in list:
-		_btn(item[0], Vector2(380, y), Vector2(520, 46), item[1], item.size() > 2 and item[2])
+		_btn(item[0], Vector2(684, y), Vector2(520, 46), item[1], item.size() > 2 and item[2])
 		y += 56
 	queue_redraw()
 
@@ -3187,13 +3206,13 @@ func _shop_ui() -> void:
 		return
 	for i in shop_offer.size():
 		var id: String = shop_offer[i]
-		_btn("사기 (재료 2)", Vector2(200 + i * 300, 414), Vector2(260, 44), _buy_card.bind(id), materials < 2)
-	_btn("덱 최대 장수 +2 (재료 3)", Vector2(200, 478), Vector2(260, 44), _buy_deck, materials < 3 or deck_max >= 14)
-	_btn("카드 1장 버리기 (재료 1)", Vector2(500, 478), Vector2(260, 44), _shop_start_discard, materials < 1 or owned_total() <= 5)
-	_btn("새로 고침 (재료 1)", Vector2(800, 478), Vector2(260, 44), _shop_refresh, materials < 1)
+		_btn("사기 (재료 2)", Vector2(414 + i * 270, 410), Vector2(260, 44), _buy_card.bind(id), materials < 2)
+	_btn("덱 최대 장수 +2 (재료 3)", Vector2(414, 474), Vector2(260, 44), _buy_deck, materials < 3 or deck_max >= 14)
+	_btn("카드 1장 버리기 (재료 1)", Vector2(684, 474), Vector2(260, 44), _shop_start_discard, materials < 1 or owned_total() <= 5)
+	_btn("새로 고침 (재료 1)", Vector2(954, 474), Vector2(260, 44), _shop_refresh, materials < 1)
 	if shop_relic != "":
-		_btn("유물 「%s」: %s (재료 5)" % [shop_relic, RELICS[shop_relic]], Vector2(200, 530), Vector2(860, 44), _buy_relic, materials < 5)
-	_btn("나가기", Vector2(500, 594), Vector2(260, 48), _show_map)
+		_btn("유물 「%s」: %s (재료 5)" % [shop_relic, RELICS[shop_relic]], Vector2(414, 526), Vector2(800, 44), _buy_relic, materials < 5)
+	_btn("나가기", Vector2(684, 594), Vector2(260, 48), _show_map)
 	queue_redraw()
 
 func _buy_card(id: String) -> void:
@@ -3411,24 +3430,24 @@ func _draw_room(f: Font) -> void:
 	var info := "체력 %d · 한 토큰 %d · 재료 %d · 가진 카드 %d장 · 덱 최대 %d장" % [player_hp, han_tokens, materials, owned_total(), deck_max]
 	if mode == "shop":
 		if not discard_mode:
-			_draw_land()
-		draw_string(f, Vector2(80, 76), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, INK)
-		draw_string(f, Vector2(80, 104), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK2)
-		draw_string(f, Vector2(80, 136), room_text, HORIZONTAL_ALIGNMENT_LEFT, 1100, 18, INK_RED)
+			_draw_place("shop")
+			_draw_note(Rect2(414, 40, 800, 88))
+		var x := 80.0 if discard_mode else 434.0
+		draw_string(f, Vector2(x, 78), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, INK)
+		draw_string(f, Vector2(x + 90, 76), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, INK2)
+		draw_string(f, Vector2(x, 110), room_text, HORIZONTAL_ALIGNMENT_LEFT, 770 if not discard_mode else 1100, 17, INK_RED)
 		if discard_mode:
 			return
 		for i in shop_offer.size():
-			_draw_big_card(f, shop_offer[i], Rect2(200 + i * 300, 144, 260, 264))
+			_draw_big_card(f, shop_offer[i], Rect2(414 + i * 270, 140, 260, 264))
 		return
-	# 이벤트·쉼터: 가운데 상자
-	var box := Rect2(340, 110, 600, 230)
-	_draw_land()
-	draw_rect(box, Color(1, 0.98, 0.9, 0.6))
-	draw_rect(box, INK2, false, 2.0)
-	_draw_dot("node_rest" if mode == "rest" else "node_event", Vector2(890, 150))
-	draw_string(f, Vector2(370, 160), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
-	draw_multiline_string(f, Vector2(370, 205), room_text, HORIZONTAL_ALIGNMENT_LEFT, 540, 19, 5, INK)
-	draw_string(f, Vector2(370, 325), info, HORIZONTAL_ALIGNMENT_LEFT, 560, 15, INK2)
+	# 이벤트·쉼터: 그림은 왼쪽이 주인공, 글은 오른쪽 쪽지에
+	_draw_place("rest" if mode == "rest" else event_id)
+	_draw_note(Rect2(664, 110, 560, 230))
+	_draw_dot("node_rest" if mode == "rest" else "node_event", Vector2(1176, 154))
+	draw_string(f, Vector2(690, 160), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, INK)
+	draw_multiline_string(f, Vector2(690, 214), room_text, HORIZONTAL_ALIGNMENT_LEFT, 510, 19, 4, INK)
+	draw_string(f, Vector2(690, 322), info, HORIZONTAL_ALIGNMENT_LEFT, 520, 15, INK2)
 
 func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 	var c: Dictionary = CARDS[id]
