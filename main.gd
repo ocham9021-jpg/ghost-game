@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-25 귀신 정보"
+const VERSION := "12-25 데미지 낮춤"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -327,7 +327,7 @@ var march_lead := 0
 var march_dir := Vector2i.ZERO
 var march_cd := 0
 var march_done := false          # 이번 턴에 썼음 (그 턴엔 따로 안 움직임)
-const MARCH_DMG := 10
+const MARCH_DMG := 8
 var inks: Array[Vector2i] = []       # 붓이 이번에 남긴 먹물 (다음 턴에 문서가 침)
 var ink_now: Array[Vector2i] = []    # 지금 문서가 치는 먹물 칸
 const PAIR_RATE := 0.7           # 둘일 때 체력·한 비율
@@ -4523,7 +4523,7 @@ func _wrap(f: Font, x: float, y: float, w: float, text: String, size: int, col: 
 # ================= 감정과 상태 이상 =================
 # 감정은 쌓이기만 하고(5까지), 터뜨리면 상태 이상 숫자가 됨. 효과가 날 때마다 숫자가 1씩 줄어듦
 const HP_MAX := 25
-const HIT_DMG := 5
+const HIT_DMG := 4
 const EMO_MAX := 5
 const EMO_ST := {"분노": "화상", "집착": "얽힘", "슬픔": "눈물", "억울": "업보"}
 const EMO_COL := {"분노": Color(0.95, 0.42, 0.3), "집착": Color(0.78, 0.52, 1.0), "슬픔": Color(0.45, 0.72, 1.0), "억울": Color(0.95, 0.93, 0.85),

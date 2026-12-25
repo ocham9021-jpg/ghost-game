@@ -1,0 +1,161 @@
+# 시험용 AI 셋: 못함 / 보통 / 잘함
+# err: 아무 카드나 낼 확률, see: 위험한 칸을 알아차릴 확률, reach: 몇 칸까지 움직임을 생각하나, bmin: 감정이 몇 쌓이면 터뜨리나
+const AI := {"못함": {"err": 0.65, "see": 0.5, "reach": 1, "bmin": 1}, "보통": {"err": 0.25, "see": 0.85, "reach": 1, "bmin": 2}, "잘함": {"err": 0.0, "see": 1.0, "reach": 2, "bmin": 3}}
+const STACK := {"g_flame": ["분노",2], "a_rust": ["분노",1], "g_fork": ["분노",1], "g_rain": ["슬픔",2], "a_thread": ["집착",2], "g_star": ["억울",1], "g_far": ["억울",2]}
+const BURST := {"b_ember": "분노", "b_snip": "분노", "b_umbrella": "슬픔", "b_pour": "슬픔", "b_knot": "집착", "b_mirror": "억울"}
+const DMG := {"salt": 10, "pat": 6, "water": 10, "arrow": 10, "peach": 15, "bell": 5, "silver": 8, "talisman": 5, "g_flame": 5, "a_rust": 8, "g_fork": 8, "g_rain": 6, "a_thread": 3, "g_star": 10, "g_far": 5, "b_snip": 5, "b_pour": 5, "b_mirror": 5, "s_ash": 15, "s_finish": 15, "s_shower": 15, "s_firewind": 5, "s_play": 10, "a_leak": 5}
+const SOOTHE := {"좋음": 7.0, "보통": 2.0, "나쁨": -4.0}
+const THEME := {"분노": ["g_flame","g_flame","a_rust","g_fork","b_ember","b_snip","s_ash"], "슬픔": ["g_rain","g_rain","g_rain","a_leak","b_pour","b_umbrella","s_shower"], "집착": ["a_thread","a_thread","a_thread","a_thread","b_knot","b_knot","s_play"], "억울": ["g_star","g_star","g_far","g_far","b_mirror","b_mirror","s_look"]}
+var S := {}
+var P := {}
+var alert := true
+func _add(k, n = 1): S[k] = float(S.get(k, 0)) + n
+func _bad_at(h: Vector2i) -> bool:
+	for i in _foe_ids():
+		if h in _foe(i, "danger"): return true
+		if _foe(i, "chase_on") and not _foe(i, "no_follow") and not _foe(i, "shrink") and dist(h, _foe(i, "chase_center")) < (3 if _foe(i, "angry") else 2): return true
+	return false
+func _val(id: String, h: Vector2i) -> float:
+	var c: Dictionary = CARDS[id]
+	var fi := _foe_at(h)
+	if c["type"] == "guard":
+		return 0.0
+	if id == "bell" or id == "b_umbrella":
+		for i in _foe_ids():
+			if dist(_foe(i, "ghost"), player) == 1: fi = i
+		if fi < 0: return 0.0
+	if fi < 0:
+		return 4.0 if id in ["talisman", "a_leak"] and dist(h, ghost) == 1 and dist(h, player) < dist(ghost, player) else 0.2
+	var fg: Dictionary = _foe(fi, "g")
+	if c["type"] == "soothe":
+		return SOOTHE[fg["react"][c["method"]]] * float(fg["hp"]) / float(fg["han_max"])
+	var v := float(DMG.get(id, 0))
+	if c.has("kind"): v *= float(fg["resist"].get(c["kind"], 1.0))
+	if fg["reflect"] and c.get("kind", "") == "원": v -= 14.0
+	var left := float(_foe(fi, "ghost_hp"))
+	if v >= left: return 60.0
+	var em: Dictionary = _foe(fi, "emo")
+	if STACK.has(id): v += minf(STACK[id][1], 5 - int(em.get(STACK[id][0], 0))) * 3.0
+	if BURST.has(id):
+		var n := int(em.get(BURST[id], 0))
+		v += n * (n + 1) / 2.0 * 1.3 if n >= int(P["bmin"]) else -4.0
+	return v
+func _opts() -> Array:
+	var o := []
+	for i in hand.size():
+		if not can_afford(hand[i]): continue
+		if CARDS[hand[i]].get("instant", false): o.append([i, player])
+		else:
+			for h in cells:
+				if card_range(hand[i], h) and (not needs_ghost(hand[i]) or _foe_at(h) >= 0 or _minion_at(h) >= 0): o.append([i, h])
+	return o
+# 지금 자리에서 카드 k장을 낼 때 좋은 정도
+func _best_sum(k: int) -> float:
+	var by := {}
+	for o in _opts(): by[o[0]] = maxf(float(by.get(o[0], 0.0)), _val(hand[o[0]], o[1]))
+	var l: Array = by.values(); l.sort(); l.reverse()
+	var t := 0.0
+	for x in l.slice(0, maxi(0, mini(k, han_tokens + 1))): t += x
+	return t
+func _paths() -> Dictionary:
+	var out := {player: []}
+	var front := [player]
+	for s in mini(int(P["reach"]), free_move + action_tokens):
+		var nx := []
+		for a in front:
+			for d in DIRS:
+				var h: Vector2i = a + d
+				if not out.has(h) and _can_stand(h) and not stains.has(h): out[h] = out[a] + [h]; nx.append(h)
+		front = nx
+	return out
+func _go(path: Array) -> void:
+	for h in path:
+		if mode != "battle" or game_over or (free_move < 1 and action_tokens < 1): return
+		_walk(h)
+func _turn() -> void:
+	alert = randf() < float(P["see"])
+	if mind >= 20 and P["reach"] > 1: _on_trance()
+	for step in 9:
+		if game_over or mode != "battle" or action_tokens < 1: break
+		if randf() < float(P["err"]):
+			var o := _opts()
+			if o.is_empty(): break
+			var c: Array = o.pick_random(); _do(c); continue
+		# 자리마다: 거기서 낼 카드 + 턴 끝에 맞을지
+		var ps := _paths()
+		var me := player
+		var best := -999.0
+		var bp := []
+		for h in ps:
+			player = h
+			var cost := maxi(0, ps[h].size() - free_move)
+			var v := _best_sum(action_tokens - cost)
+			if alert and _bad_at(h):
+				var out_ok := false
+				if ps[h].size() < free_move or action_tokens - cost > 1:
+					for d in DIRS:
+						if _can_stand(h + d) and not _bad_at(h + d): out_ok = true
+				v -= (4.0 if ps[h].size() < free_move else 9.0) if out_ok else 24.0
+			v -= ps[h].size() * 0.3
+			if v > best: best = v; bp = ps[h]
+		player = me
+		# 마지막 토큰은 피하는 데 남김
+		var esc := false
+		if alert and _bad_at(player) and bp.is_empty() and free_move < 1 and action_tokens <= 1: esc = true
+		if esc: break
+		if not bp.is_empty(): _go(bp); if game_over or mode != "battle": break
+		var top := []; var tv := 0.5
+		for o in _opts():
+			var v2 := _val(hand[o[0]], o[1])
+			if v2 > tv: tv = v2; top = o
+		if top.is_empty(): break
+		_do(top)
+	if game_over or mode != "battle": return
+	if alert and _bad_at(player):
+		var ps2 := _paths(); var goal := []; var found := false
+		for h in ps2:
+			if not _bad_at(h) and (not found or ps2[h].size() < goal.size()): goal = ps2[h]; found = true
+		if found and not goal.is_empty(): _go(goal)
+		elif not game_over:
+			for i in hand.size():
+				if CARDS[hand[i]]["type"] == "guard" and can_afford(hand[i]): _do([i, player]); break
+	if not game_over and mode == "battle": _on_end_turn()
+func _do(o: Array) -> void:
+	var id: String = hand[o[0]]
+	if _foe_at(o[1]) >= 0: _use_foe(_foe_at(o[1]))
+	if BURST.has(id):
+		var n := _emo(BURST[id])
+		if n > 0:
+			_add("터뜨림"); _add("터뜨린 수", n)
+			if first_b < 0: first_b = tt
+	_play_card(o[0], o[1]); _fix_active()
+	for i in foes.size():
+		for k in _foe(i, "emo"): top_e = maxi(top_e, int(_foe(i, "emo")[k]))
+var first_b := -1
+var top_e := 0
+var tt := 0
+func _sim() -> void:
+	seed(7); Engine.time_scale = 0.00001
+	for deck in DECKS:
+		for nt in ["ghost", "pair", "elite", "boss"]:
+			for who in AI:
+				P = AI[who]; S = {}
+				for rep in REPS:
+					_clear_ui(); map_nodes[3][0]["type"] = nt; _enter_node(3, 0)
+					relics = []; player_hp = 25; mind = 0; tips = []; jars = []; empty_jars = 0
+					for id in CARD_ORDER + GHOST_CARD_ORDER: owned[id] = 4
+					deck_counts = {"salt": 1, "peach": 2, "talisman": 1, "d_hat": 2, "incense": 1, "soulbell": 1, "scissors": 1, "altar": 1}
+					if deck == "쌓기 덱":
+						deck_counts = {"d_hat": 1, "peach": 1, "salt": 1}
+						for c in THEME[THEME.keys()[rep % 4]]: deck_counts[c] = int(deck_counts.get(c, 0)) + 1
+					_start_battle(); first_b = -1; top_e = 0
+					var t := 0
+					while mode == "battle" and not game_over and t < 40:
+						t += 1; tt = t; _turn(); await get_tree().process_frame
+					_add("이김" if winning else ("짐" if game_over else "안끝남"))
+					_add("턴", t); _add("남은 체력", maxi(0, player_hp) if winning else 0); _add("최고 쌓기", top_e)
+					if first_b > 0: _add("첫 터뜨림 턴", first_b); _add("터뜨린 싸움")
+					winning = false; game_over = false; run["result"] = ""
+				var w := float(S.get("이김", 0))
+				print("R|%s|%s|%s|이김 %d%%|턴 %.1f|이겼을때 체력 %.1f|최고 쌓기 %.1f|한번에 터뜨린 수 %.1f|싸움당 터뜨림 %.1f|첫 터뜨림 %.1f턴|안끝남 %d" % [deck, nt, who, w / REPS * 100, S["턴"] / REPS, S["남은 체력"] / maxf(1, w), S["최고 쌓기"] / REPS, S.get("터뜨린 수", 0) / maxf(1, S.get("터뜨림", 0)), S.get("터뜨림", 0) / REPS, S.get("첫 터뜨림 턴", 0) / maxf(1, S.get("터뜨린 싸움", 0)), S.get("안끝남", 0)])
+	get_tree().quit()
