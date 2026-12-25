@@ -3,7 +3,7 @@
 const AI := {"못함": {"err": 0.65, "see": 0.5, "reach": 1, "bmin": 1}, "보통": {"err": 0.25, "see": 0.85, "reach": 1, "bmin": 2}, "잘함": {"err": 0.0, "see": 1.0, "reach": 2, "bmin": 3}}
 const STACK := {"g_flame": ["분노",2], "a_rust": ["분노",1], "g_fork": ["분노",1], "g_rain": ["슬픔",2], "a_thread": ["집착",2], "g_star": ["억울",1], "g_far": ["억울",2]}
 const BURST := {"b_ember": "분노", "b_snip": "분노", "b_umbrella": "슬픔", "b_pour": "슬픔", "b_knot": "집착", "b_mirror": "억울"}
-const DMG := {"salt": 10, "pat": 6, "water": 10, "arrow": 10, "peach": 15, "bell": 5, "silver": 8, "talisman": 5, "g_flame": 5, "a_rust": 8, "g_fork": 8, "g_rain": 6, "a_thread": 3, "g_star": 10, "g_far": 5, "b_snip": 5, "b_pour": 5, "b_mirror": 5, "s_ash": 15, "s_finish": 15, "s_shower": 15, "s_firewind": 5, "s_play": 10, "a_leak": 5}
+const DMG := {"salt": 8, "pat": 6, "water": 8, "arrow": 8, "peach": 12, "bell": 4, "silver": 7, "talisman": 4, "g_flame": 4, "a_rust": 7, "g_fork": 7, "g_rain": 6, "a_thread": 3, "g_star": 8, "g_far": 4, "b_snip": 4, "b_pour": 4, "b_mirror": 4, "s_ash": 12, "s_finish": 12, "s_shower": 12, "s_firewind": 4, "s_play": 8, "a_leak": 4}
 const SOOTHE := {"좋음": 7.0, "보통": 2.0, "나쁨": -4.0}
 const THEME := {"분노": ["g_flame","g_flame","a_rust","g_fork","b_ember","b_snip","s_ash"], "슬픔": ["g_rain","g_rain","g_rain","a_leak","b_pour","b_umbrella","s_shower"], "집착": ["a_thread","a_thread","a_thread","a_thread","b_knot","b_knot","s_play"], "억울": ["g_star","g_star","g_far","g_far","b_mirror","b_mirror","s_look"]}
 var S := {}
