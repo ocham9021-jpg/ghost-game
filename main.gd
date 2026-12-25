@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-25 상태 이상과 항아리"
+const VERSION := "12-25 상태 이상과 항아리 2"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -462,14 +462,14 @@ func _draw_phone_battle(f: Font, sel: int, aim_id: String) -> void:
 	if next_turn_han > 0:
 		draw_string(f, Vector2(x + 240, 150), "다음 +%d" % next_turn_han, HORIZONTAL_ALIGNMENT_LEFT, w - 240, 18, Color(0.8, 0.6, 1.0))
 	_draw_mind(f, x, 174, w)
-	_draw_chips(f, x, 196, w, my_emo, my_st)
+	_draw_chips(f, x, 192, w, my_emo, my_st)
 	if aim_id != "":
 		# 고른 카드 설명
 		var c: Dictionary = CARDS[aim_id]
-		var r := Rect2(x - 4, 230, w, 350)
+		var r := Rect2(x - 4, 236, w, 344)
 		draw_rect(r, Color(0.99, 0.96, 0.86))
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), _card_type_color(c))
-		var yy := 246.0
+		var yy := 252.0
 		if card_bigs.has(aim_id):
 			var sz: Vector2 = card_bigs[aim_id].get_size() * PX
 			draw_texture_rect(card_bigs[aim_id], Rect2(Vector2(r.get_center().x - sz.x / 2.0, yy).round(), sz), false)
@@ -480,7 +480,7 @@ func _draw_phone_battle(f: Font, sel: int, aim_id: String) -> void:
 			yy = _wrap(f, r.position.x + 14, yy + 2, r.size.x - 28, predict_text(aim_id), 19, _card_type_color(c))
 		_wrap(f, r.position.x + 14, yy + 2, r.size.x - 28, "카드를 한 번 더 누르면 써요" if c.get("instant", false) else "색칠된 칸을 눌러요", 19, INK_RED)
 	else:
-		var my := _wrap(f, x, 230, w - 6, message, 21, Color(1, 1, 1))
+		var my := _wrap(f, x, 236, w - 6, message, 21, Color(1, 1, 1))
 		_wrap(f, x, my + 8, w - 6, _who() + ": \"" + g["hint"] + "\"", 19, Color(0.8, 0.8, 0.95))
 	# 오른쪽: 귀신
 	var rx := 970.0
@@ -1175,10 +1175,10 @@ func _draw_reward(f: Font) -> void:
 	draw_rect(r, Color(0.93, 0.87, 0.72))
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), Color(0.45, 0.28, 0.2))
 	draw_rect(r, INK, false, 2.0)
-	_draw_jar(who, r.position + Vector2(130, 52))
-	_txt(f, r.position + Vector2(14, 112), "넋항아리", fs(20))
-	_wrap(f, r.position.x + 14, r.position.y + 118, 232, "평소: " + JARS[who][0], fs(15), INK)
-	_wrap(f, r.position.x + 14, r.position.y + 168, 232, "깨우면: " + JARS[who][1], fs(15), INK_RED)
+	_draw_jar(who, r.position + Vector2(130, 60))
+	_txt(f, r.position + Vector2(14, 126), "넋항아리", 20)
+	_wrap(f, r.position.x + 14, r.position.y + 130, 232, "평소: " + JARS[who][0], fs(15), INK)
+	_wrap(f, r.position.x + 14, r.position.y + 180, 232, "깨우면: " + JARS[who][1], fs(15), INK_RED)
 	_txt(f, r.position + Vector2(14, 256), "빈 항아리 %d개" % empty_jars, fs(14), INK2)
 
 func _finish_ghost(text: String) -> void:
@@ -2433,17 +2433,17 @@ func _build_battle_ui() -> void:
 		tb.modulate = Color(0.6, 1.0, 0.92)
 	for ji in bjars.size():
 		_ghost_btn(_jar_rect(ji), _on_jar.bind(ji))
-	_ghost_btn(Rect2(tx, 122, 300, 50) if not phone else Rect2(tx, 160, tw, 64), _on_st.bind("me"))
+	_ghost_btn(Rect2(tx, 122, 300, 64) if not phone else Rect2(tx, 164, tw, 68), _on_st.bind("me"))
 	var ey := 34.0 if not phone else 36.0
 	for fi in foes.size():
 		if String(_foe(fi, "foe_end")) == "":
-			_ghost_btn(Rect2(964, ey + (48 if not phone else 64), 300, 30 if not phone else 34), _on_st.bind("foe%d" % fi))
+			_ghost_btn(Rect2(964, ey + (48 if not phone else 64), 300, 42), _on_st.bind("foe%d" % fi))
 			ey += FOE_ROW if not phone else FOE_ROW_PHONE
 		else:
 			ey += FOE_ROW if not phone else 44.0
 	queue_redraw()
 
-const FOE_ROW := 96.0
+const FOE_ROW := 106.0
 
 func _on_pile(which: String) -> void:
 	pile_view = "" if pile_view == which else which
@@ -2862,14 +2862,14 @@ func _draw() -> void:
 	_draw_tokens(f, Vector2(20, 106), "한 토큰", han_tokens, 0, Color(0.75, 0.5, 1.0))
 	_draw_mind(f, 20, 128, 290)
 	_draw_chips(f, 20, 148, 300, my_emo, my_st)
-	draw_string(f, Vector2(20, 192), "재료 %d · 조각 %d · 운 %+d%%" % [materials, shards, luck_bonus() + mind], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.8, 0.8))
+	draw_string(f, Vector2(20, 204), "재료 %d · 조각 %d · 운 %+d%%" % [materials, shards, luck_bonus() + mind], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.8, 0.8))
 	if relics.size() > 0:
-		draw_string(f, Vector2(20, 210), "유물: " + ", ".join(PackedStringArray(relics)), HORIZONTAL_ALIGNMENT_LEFT, 330, 14, Color(0.95, 0.85, 0.5))
+		draw_string(f, Vector2(20, 222), "유물: " + ", ".join(PackedStringArray(relics)), HORIZONTAL_ALIGNMENT_LEFT, 330, 14, Color(0.95, 0.85, 0.5))
 	if next_turn_han > 0:
 		draw_string(f, Vector2(200, 112), "다음 턴 +%d" % next_turn_han, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.6, 1.0))
 	# 기록창
-	draw_string(f, Vector2(20, 234), "기록", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.7, 0.7))
-	var ly := 254.0
+	draw_string(f, Vector2(20, 244), "기록", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.7, 0.7))
+	var ly := 262.0
 	for i in log_lines.size():
 		var a := 0.45 + 0.55 * float(i + 1) / log_lines.size()
 		draw_multiline_string(f, Vector2(20, ly), "· " + log_lines[i], HORIZONTAL_ALIGNMENT_LEFT, 290, 14, 2, Color(1, 1, 1, a))
@@ -3287,11 +3287,10 @@ func _draw_bag(f: Font) -> void:
 				_draw_dot("item_shard", mid)
 			else:
 				_draw_jar("" if k == "빈 항아리" else k, mid)
-				if n < jars.size() and jars[n]["carry"]:
-					_txt(f, r.position + Vector2(8, 24), "들고 감", fs(13), INK_RED)
 		else:
 			_draw_dot("item_" + String(THING_ART.get(k, "")), mid)
-		_txt(f, Vector2(r.position.x - 4, r.end.y + 16), label, fs(14), INK, 128, HORIZONTAL_ALIGNMENT_CENTER)
+		var held: bool = bag_tab == 3 and n < jars.size() and jars[n]["carry"]   # 싸움에 들고 가는 항아리
+		_txt(f, Vector2(r.position.x - 4, r.end.y + 16), ("▶ " if held else "") + label, fs(14), INK_RED if held else INK, 128, HORIZONTAL_ALIGNMENT_CENTER)
 	# 오른쪽: 고른 것 설명
 	var box := Rect2(860, 112, 350, 534)
 	draw_rect(box, Color(1, 0.98, 0.9, 0.55))
@@ -5015,34 +5014,30 @@ func _toggle_carry(i: int) -> void:
 	_show_bag()
 
 # ================= 상태 표시 그리기 =================
-# 감정은 테두리만(흐리게), 상태 이상은 꽉 찬 색으로
+# 그림 + 이름 + 숫자. 감정은 테두리만, 상태 이상은 꽉 찬 색으로
+const CHIP_H := 36.0
 func _draw_chips(f: Font, x: float, y: float, w: float, em: Dictionary, stt: Dictionary) -> void:
 	var cx := x
-	var sz := fs(14)
-	var bh := 22.0 if not phone else 27.0
 	for part in [[em, false], [stt, true]]:
 		for k in part[0]:
 			var n := int(part[0][k])
 			if n <= 0:
 				continue
-			var t := "%s %d" % [k, n]
-			var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + 14
-			var icon := _st_icon(k)
-			if icon != null:
-				tw += icon.get_width() * PX + 2
+			var tw := 66.0 if not phone else 74.0
 			if cx + tw > x + w and cx > x:
 				return
-			var r := Rect2(cx, y, tw, bh)
+			var r := Rect2(cx, y, tw, CHIP_H)
 			var col: Color = EMO_COL[k]
 			draw_rect(r, col if part[1] else Color(0.12, 0.12, 0.15))
-			draw_rect(r, col if not part[1] else col.darkened(0.45), false, 2.0)
-			var tx := cx + 7
+			draw_rect(r, col.darkened(0.45) if part[1] else col, false, 2.0)
+			var icon := _st_icon(k)
 			if icon != null:
 				var isz := icon.get_size() * PX
-				draw_texture_rect(icon, Rect2(Vector2(tx - 3, y + (bh - isz.y) / 2.0).round(), isz), false, Color(1, 1, 1, 1.0 if part[1] else 0.6))
-				tx += isz.x + 1
-			draw_string(f, Vector2(tx, y + bh / 2.0 + sz * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0.12, 0.09, 0.1) if part[1] else col)
-			cx += tw + 5
+				draw_texture_rect(icon, Rect2(Vector2(cx + 20 - isz.x / 2.0, y + (CHIP_H - isz.y) / 2.0).round(), isz), false)
+			var ink := Color(0.12, 0.09, 0.1) if part[1] else col
+			draw_string(f, Vector2(cx + 39, y + 14), k, HORIZONTAL_ALIGNMENT_CENTER, tw - 40, 12 if not phone else 15, ink)
+			draw_string(f, Vector2(cx + 39, y + 31), str(n), HORIZONTAL_ALIGNMENT_CENTER, tw - 40, 18 if not phone else 20, ink)
+			cx += tw + 4
 
 const ST_ART := {"분노": "rage", "집착": "cling", "슬픔": "sorrow", "억울": "wrong", "화상": "burn", "얽힘": "tangle", "눈물": "tears", "업보": "karma", "녹": "rust", "먹물": "ink", "낙인": "brand"}
 var st_icons := {}
@@ -5114,7 +5109,7 @@ func _draw_jars(f: Font) -> void:
 		var han: String = _ghost_def(who).get("han", "")
 		draw_rect(r, Color(0.14, 0.13, 0.17) if not on else Color(0.25, 0.2, 0.12))
 		draw_rect(r, Color(1.0, 0.82, 0.35) if on else Color(EMO_COL.get(han, Color.WHITE), 0.25 if used else 0.8), false, 2.0)
-		_draw_jar(who, r.position + Vector2(34, 37), 0.4 if used else 1.0)
+		_draw_jar(who, r.position + Vector2(34, 37), 0.4 if used else 1.0, true)
 		var tx := r.position.x + 68
 		var tw := r.size.x - 74
 		var bond := _bond(han)
@@ -5127,13 +5122,15 @@ func _draw_jars(f: Font) -> void:
 		draw_multiline_string(f, Vector2(tx, r.position.y + (40 if not phone else 42)), ("깨우면: " if on else "") + body, HORIZONTAL_ALIGNMENT_LEFT, tw, 13 if not phone else 17, 2, Color(1, 0.9, 0.55) if on or bond else Color(0.82, 0.82, 0.86, 0.6 if used else 1.0))
 
 # 항아리 그림: 귀신마다 하나, 없으면 빈 항아리
-func _draw_jar(who: String, mid: Vector2, a := 1.0) -> void:
+func _draw_jar(who: String, mid: Vector2, a := 1.0, small := false) -> void:
 	var id := "jar_empty"
 	if who != "":
 		for pair in GHOST_ART:
 			if pair[0] in who:
 				id = "jar_" + String(pair[1])
 				break
+	if small:   # 싸움 화면 옆 줄에 들어가는 작은 그림
+		id += "_s"
 	if _mtex(id) == null:
 		id = "jar_empty"
 	if _mtex(id) == null:
