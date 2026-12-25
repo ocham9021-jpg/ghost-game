@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-25 방어 카드"
+const VERSION := "12-25 칸 설명"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -438,7 +438,8 @@ func _fit() -> void:
 		_build_battle_ui()
 	queue_redraw()
 
-const FOE_ROW_PHONE := 128.0
+const FOE_TRAIT_PHONE := 24.0
+const FOE_ROW_PHONE := 148.0
 func fs(n: int) -> int:
 	return n if not phone or n >= 26 else roundi(n * 1.25)
 
@@ -502,12 +503,14 @@ func _draw_phone_battle(f: Font, sel: int, aim_id: String) -> void:
 		if gone:
 			y += 44
 			continue
+		_draw_traits(f, Vector2(rx + 8, y + 24), 20)
+		y += FOE_TRAIT_PHONE
 		_draw_bar(Vector2(rx, y + 18), 170, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
 		draw_string(f, Vector2(rx + 180, y + 31), "체력 %d" % ceili(ghost_hp), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.75, 0.75))
 		_draw_bar(Vector2(rx, y + 46), 170, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
 		draw_string(f, Vector2(rx + 180, y + 59), "한 %d/%d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.85, 0.7, 1.0))
 		_draw_chips(f, rx, y + 68, rw, emo, st)
-		y += FOE_ROW_PHONE
+		y += FOE_ROW_PHONE - FOE_TRAIT_PHONE
 	_use_foe(sel)
 
 # ================= 공통 =================
@@ -2538,13 +2541,13 @@ func _build_battle_ui() -> void:
 	var ey := 34.0 if not phone else 36.0
 	for fi in foes.size():
 		if String(_foe(fi, "foe_end")) == "":
-			_ghost_btn(Rect2(964, ey + (48 if not phone else 64), 300, 42), _on_st.bind("foe%d" % fi))
+			_ghost_btn(Rect2(964, ey + (68 if not phone else 88), 300, 42), _on_st.bind("foe%d" % fi))
 			ey += FOE_ROW if not phone else FOE_ROW_PHONE
 		else:
 			ey += FOE_ROW if not phone else 44.0
 	queue_redraw()
 
-const FOE_ROW := 106.0
+const FOE_ROW := 124.0
 
 func _on_pile(which: String) -> void:
 	pile_view = "" if pile_view == which else which
@@ -2597,6 +2600,8 @@ func _on_card(i: int) -> void:
 
 func _on_end_turn() -> void:
 	aim = -1
+	info_on = ""
+	tile_hold = NO_HEX
 	jar_sel = -1
 	jar_aim = -1
 	# 턴을 끝내면: 빙의로 끌려감 → 화상 → 귀신 차례
@@ -2668,6 +2673,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			hover_hex = hh
 			queue_redraw()
 		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and tile_hold != NO_HEX:
+		# 바로 옆의 표시된 칸: 짧게 누르면 이동, 꾹 누르면 설명
+		var th := tile_hold
+		tile_hold = NO_HEX
+		if tile_hold_t < HOLD_SEC and pixel_to_hex(event.position) == th:
+			_walk(th)
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if pile_view != "" or st_view != "":
 			pile_view = ""
@@ -2701,6 +2713,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				info_idx = wi
 			queue_redraw()
 			return
+		var was_tile := info_on == "tile"
 		info_on = ""
 		if aim >= 0:
 			var idx := aim
@@ -2711,17 +2724,86 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			_play_card(idx, h)
 		elif h in cells and _foe_at(h) < 0 and _minion_at(h) < 0 and dist(h, player) == 1 and can_move():
-			battle_log.append("%d턴 나: %s → %s 이동" % [turn, tile_name(player), tile_name(h)])
-			player = h
-			if free_move > 0:
-				free_move -= 1
-			else:
-				action_tokens -= 1
-			message = "이동했어요"
-			_i_moved()
-			if stains.has(player) and not game_over:
-				_stain_penalty()
+			if not _tile_lines(h).is_empty():
+				tile_hold = h
+				tile_hold_t = 0.0
+				queue_redraw()
+				return
+			_walk(h)
+			return
+		elif not _tile_lines(h).is_empty() and not (was_tile and info_hex == h):
+			info_on = "tile"
+			info_hex = h
 		_build_battle_ui()
+
+func _walk(h: Vector2i) -> void:
+	battle_log.append("%d턴 나: %s → %s 이동" % [turn, tile_name(player), tile_name(h)])
+	player = h
+	if free_move > 0:
+		free_move -= 1
+	else:
+		action_tokens -= 1
+	message = "이동했어요"
+	_i_moved()
+	if stains.has(player) and not game_over:
+		_stain_penalty()
+	_build_battle_ui()
+
+# ================= 칸 설명 =================
+const NO_HEX := Vector2i(99, 99)
+var info_hex := NO_HEX
+var tile_hold := NO_HEX
+var tile_hold_t := 0.0
+
+# 이 칸에 있는 특별한 것들의 설명 [글, 색, 크기]. 아무것도 없으면 빈 목록
+func _tile_lines(h: Vector2i) -> Array:
+	var out := []
+	var sub := Color(0.85, 0.85, 0.88)
+	for i in _foe_ids():
+		var gd: Dictionary = _foe(i, "g")
+		var who: String = gd["name"]
+		if h in _foe(i, "danger"):
+			var lane: bool = march_on and i == march_lead
+			var burst: bool = lane or h in _foe(i, "blast_now") or (gd.get("stamp", false) and h in ink_now)
+			out.append(["위험한 칸 · " + ("나란히 걷기" if lane else who), Color(1, 0.5, 0.5), 17])
+			out.append(["턴을 끝낼 때 여기 있으면 체력 -%d, %s +%d" % [MARCH_DMG if lane else HIT_DMG, gd["han"], 2 if burst else 1], Color(1, 1, 1), 14])
+			if burst:
+				out.append(["큰 공격이라 쌓인 %s 터져서 %s 돼요" % [_j(gd["han"], "이", "가"), _j(EMO_ST[gd["han"]], "이", "가")], EMO_COL[EMO_ST[gd["han"]]], 14])
+			var ang: bool = _foe(i, "angry")
+			if _foe(i, "chase_on") and not _foe(i, "no_follow") and not _foe(i, "chase_followed") and dist(h, _foe(i, "chase_center")) <= (2 if ang else 1):
+				out.append(["추적: 여기서 벗어나면 한 칸 따라와요. 두 칸 떨어지면 안전해요", Color(1, 0.72, 0.4), 14])
+		if h in _foe(i, "charge_warn"):
+			out.append(["기를 모으는 칸 · " + who, Color(1, 0.85, 0.35), 17])
+			out.append(["이번 턴은 안전하고, 다음 턴에 터져요. 맞으면 체력 -%d, 쌓인 %s 터져요" % [HIT_DMG, _j(gd["han"], "이", "가")], Color(1, 1, 1), 14])
+		if h in _foe(i, "sweep_next"):
+			out.append(["쓸기가 올 칸 · " + who, Color(1, 0.65, 0.35), 17])
+			out.append(["다음 턴에 공격이 이 줄로 옮겨 와요", Color(1, 1, 1), 14])
+	if h in inks:
+		out.append(["먹물", Color(0.75, 0.78, 0.95), 17])
+		out.append(["다음 턴에 문서가 이 칸을 쳐요. 맞으면 쌓인 억울이 터져요", Color(1, 1, 1), 14])
+	if possess_dir != Vector2i.ZERO and h == player + possess_dir:
+		out.append(["끌려갈 칸", Color(0.8, 0.6, 1.0), 17])
+		out.append(["턴을 끝내면 귀신이 나를 이쪽으로 1칸 움직여요", Color(1, 1, 1), 14])
+	if stains.has(h):
+		out.append(["한 얼룩 · %d턴 남음" % int(stains[h]), Color(0.8, 0.55, 1.0), 17])
+		out.append(["밟거나 위에 서 있으면 한 토큰 -1. 한 토큰이 없으면 체력 -%d" % HIT_DMG, Color(1, 1, 1), 14])
+	if h in talismans:
+		out.append(["내 부적", Color(0.95, 0.82, 0.3), 17])
+		out.append(["귀신이 밟으면 진(陣) 피해 10", Color(1, 1, 1), 14])
+	if traps.has(h):
+		var fire: bool = traps[h] == "불"
+		out.append(["불" if fire else "물웅덩이", Color(1.0, 0.6, 0.3) if fire else Color(0.45, 0.75, 1.0), 17])
+		out.append(["귀신이 밟으면 진(陣) 피해 5" + ("" if fire else ", 슬픔 +2") + ". 나는 괜찮아요", Color(1, 1, 1), 14])
+	if ropes.has(h):
+		out.append(["금줄 · %d턴 남음" % int(ropes[h]), Color(0.95, 0.95, 0.8), 17])
+		out.append(["귀신이 못 지나가요 (녹슨 가위는 끊고 지나가요)", Color(1, 1, 1), 14])
+	for ob in obstacles:
+		if h in ob["cells"]:
+			out.append(["막힌 칸", Color(0.8, 0.78, 0.75), 17])
+			out.append(["나도 귀신도 못 지나가요. 공격은 지나가요", Color(1, 1, 1), 14])
+	if not out.is_empty() and h != player and dist(h, player) == 1 and can_move() and h in cells:
+		out.append(["짧게 누르면 이동해요", sub, 13])
+	return out
 
 # ================= 그리기 =================
 func _draw() -> void:
@@ -2983,7 +3065,8 @@ func _draw() -> void:
 		_draw_foe_bars(f, hy, fi == sel)
 		hy += FOE_ROW
 	_use_foe(sel)
-	draw_string(f, Vector2(968, hy), "귀신·잡귀를 누르면 정보가 떠요", HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.65, 0.65, 0.7))
+	if foes.size() == 1:
+		draw_string(f, Vector2(968, hy), "귀신이나 표시된 칸을 누르면 설명이 떠요", HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.65, 0.65, 0.7))
 	_draw_jars(f)
 	_draw_info_popup(f)
 	_draw_pile_view(f)
@@ -3027,11 +3110,25 @@ func _draw_foe_bars(f: Font, y: float, picked: bool) -> void:
 	draw_string(f, Vector2(968, y), head, HORIZONTAL_ALIGNMENT_LEFT, 300, 20 if not _is_pair() else 17, col)
 	if gone:
 		return
+	_draw_traits(f, Vector2(976, y + 20), 15)
+	y += 20.0
 	_draw_bar(Vector2(968, y + 14), 220, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
 	_draw_bar(Vector2(968, y + 32), 220, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
 	draw_string(f, Vector2(1194, y + 24), "체력 %d/%d" % [ceili(ghost_hp), int(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 0.75, 0.75))
 	draw_string(f, Vector2(1194, y + 42), "한 %d/%d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.7, 1.0))
 	_draw_chips(f, 968, y + 50, 300, emo, st)
+
+# 이름 아래: 감정과 약점
+func _draw_traits(f: Font, at: Vector2, size: int) -> void:
+	var han: String = g["han"]
+	draw_string(f, at, han, HORIZONTAL_ALIGNMENT_LEFT, -1, size, EMO_COL[han])
+	var w := f.get_string_size(han, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 14
+	draw_string(f, at + Vector2(w, 0), "약점", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.75, 0.75, 0.8))
+	w += f.get_string_size("약점 ", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	for k in ["원", "근", "진"]:
+		if float(g["resist"][k]) > 1.0:
+			draw_string(f, at + Vector2(w, 0), KIND_LABEL[k], HORIZONTAL_ALIGNMENT_LEFT, -1, size, KIND_COLOR[k])
+			w += f.get_string_size(KIND_LABEL[k] + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 func _next_names() -> String:
 	var out := []
@@ -3825,6 +3922,12 @@ func _process(delta: float) -> void:
 				if is_instance_valid(card_btns[ci]):
 					card_btns[ci].position = card_rect(ci).position
 			queue_redraw()
+	if tile_hold != NO_HEX and tile_hold_t < HOLD_SEC:
+		tile_hold_t += delta
+		if tile_hold_t >= HOLD_SEC:
+			info_on = "tile"
+			info_hex = tile_hold
+			queue_redraw()
 	if hold_idx >= 0 and tip_idx < 0:
 		hold_time += delta
 		if hold_time >= HOLD_SEC:
@@ -4340,6 +4443,12 @@ func _draw_info_popup(f: Font) -> void:
 		lines.append(["체력 %d / %d" % [int(mm["hp"]), int(MINION_HP)], Color(1, 1, 1), 14])
 		lines.append(["떠돌다 내 옆에 오면 닿아서 다음 턴 한 -1", Color(0.85, 0.85, 0.85), 13])
 		lines.append(["잡으면 다음 턴 한 +1", Color(0.7, 1, 0.7), 13])
+	elif info_on == "tile":
+		lines = _tile_lines(info_hex)
+		at = hex_to_pixel(info_hex)
+		if lines.is_empty():
+			info_on = ""
+			return
 	else:
 		lines.append(["【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], Color(1, 1, 1), 17])
 		lines.append(["체력 %d / %d · 한 %d / %d" % [ceili(ghost_hp), int(g["hp"]), han_gauge, han_max], Color(1, 1, 1), 14])
