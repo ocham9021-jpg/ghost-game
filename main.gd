@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-25 칸 설명"
+const VERSION := "12-25 귀신 정보"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -280,7 +280,13 @@ var hover_hex := Vector2i(99, 99)
 const CARD_BASE := {"salt": 10.0, "pat": 5.0, "water": 10.0, "arrow": 10.0, "peach": 15.0, "silver": 5.0, "talisman": 10.0,
 	"g_flame": 5.0, "s_ash": 15.0, "a_rust": 8.0, "g_fork": 8.0, "b_snip": 5.0, "s_finish": 15.0, "g_rain": 6.0, "s_shower": 15.0, "b_pour": 5.0, "a_thread": 3.0,
 	"g_star": 10.0, "g_far": 5.0, "b_mirror": 5.0}
-const PATTERN_TEXT := {"ring": "주변 6칸 공격", "line": "내 쪽으로 한 줄 3칸 찌르기", "double": "양쪽으로 두 줄 3칸씩", "chase": "추적: 내 자리 주변 7칸, 벗어나면 한 칸 따라와 그 칸만 공격", "fan": "부채꼴: 내 쪽으로 불길 6칸", "drop": "빗방울: 내 자리와 주변 무작위 2칸", "star": "별: 6방향으로 2칸째만", "far": "바깥 고리: 2칸 떨어진 칸 중 내 쪽 6칸", "charge": "모으기: 노란 칸에 기를 모음 (이번 턴은 안 침, 다음 턴에 노란 칸이 전부 터짐)", "blast": "터뜨리기: 모았던 노란 칸 전부", "sweep": "쓸기: 한 줄이 3턴 동안 한 칸씩 옆으로 움직임 (주황 테두리가 다음 줄)"}
+# 공격마다 어디를 어떻게 치는지
+const PATTERN_TEXT := {"ring": "귀신 바로 옆 6칸을 침", "line": "내 쪽으로 한 줄 3칸을 침", "double": "내 쪽과 그 반대쪽, 두 줄을 3칸씩 침",
+	"chase": "내 자리와 옆 6칸을 노림. 벗어나면 한 칸 따라와서 그 칸만 침. 두 칸 떨어지면 안전", "fan": "내 쪽으로 부채꼴 6칸을 침", "drop": "내 자리와 옆 2칸에 떨어짐",
+	"star": "여섯 방향으로 딱 2칸 떨어진 곳을 침. 바로 옆은 안전", "far": "2칸 떨어진 칸 중 내 쪽 6칸을 침. 바로 옆은 안전",
+	"charge": "내 둘레에 기를 모음. 이번 턴은 안 치고, 다음 턴에 노란 칸이 모두 터짐", "blast": "기를 모은 칸이 모두 터짐. 맞으면 나한테 쌓인 감정도 터짐",
+	"sweep": "긴 한 줄을 치고, 3턴 동안 한 칸씩 옆으로 옮겨 감", "stamp": "붓이 남긴 먹물 칸을 침. 맞으면 나한테 쌓인 감정도 터짐",
+	"march": "둘이 붙어서 폭 2칸 길을 밟고 지나감. 떼어 놓거나 묶으면 취소. 맞으면 나한테 쌓인 감정도 터짐", "rest": "이번 턴은 공격하지 않음"}
 var turn := 1
 var message := ""
 var game_over := false
@@ -2681,6 +2687,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_walk(th)
 		return
 	if event is InputEventMouseButton and event.pressed:
+		if info_on == "ghost":
+			info_on = ""
+			queue_redraw()
+			return
 		if pile_view != "" or st_view != "":
 			pile_view = ""
 			st_view = ""
@@ -2699,6 +2709,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_build_battle_ui()
 			return
 		jar_sel = -1
+		if aim < 0:
+			for ti in _foe_ids():
+				if _atk_tag_rect(ti).grow(5 if not phone else 9).has_point(event.position):
+					var again: bool = info_on == "attack" and info_idx == ti
+					info_on = "" if again else "attack"
+					info_idx = ti
+					queue_redraw()
+					return
 		if aim < 0 and (_foe_at(h) >= 0 or _minion_at(h) >= 0):
 			var hf := _foe_at(h)
 			var want := "ghost" if hf >= 0 else "minion"
@@ -2765,7 +2783,11 @@ func _tile_lines(h: Vector2i) -> Array:
 		if h in _foe(i, "danger"):
 			var lane: bool = march_on and i == march_lead
 			var burst: bool = lane or h in _foe(i, "blast_now") or (gd.get("stamp", false) and h in ink_now)
-			out.append(["위험한 칸 · " + ("나란히 걷기" if lane else who), Color(1, 0.5, 0.5), 17])
+			var pns := []
+			for pn in String(_foe(i, "cur_pattern")).split("+"):
+				if pn != "charge":
+					pns.append(PAT_NAME.get(pn, pn))
+			out.append(["위험한 칸 · %s의 %s" % ["짚신" if lane else who, "+".join(PackedStringArray(pns))], Color(1, 0.5, 0.5), 17])
 			out.append(["턴을 끝낼 때 여기 있으면 체력 -%d, %s +%d" % [MARCH_DMG if lane else HIT_DMG, gd["han"], 2 if burst else 1], Color(1, 1, 1), 14])
 			if burst:
 				out.append(["큰 공격이라 쌓인 %s 터져서 %s 돼요" % [_j(gd["han"], "이", "가"), _j(EMO_ST[gd["han"]], "이", "가")], EMO_COL[EMO_ST[gd["han"]]], 14])
@@ -3086,6 +3108,14 @@ func _draw_floats(f: Font) -> void:
 		fc.a = 1.0 - tt / 1.4
 		draw_string(f, fl["pos"] + Vector2(0, -30 * tt), fl["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs(20), fc)
 
+# 귀신 아래 공격 이름표 자리 (누르면 공격 설명)
+func _atk_tag_rect(i: int) -> Rect2:
+	var sl := []
+	for pn in String(_foe(i, "cur_pattern")).split("+"):
+		sl.append(PAT_NAME.get(pn, ""))
+	var w := KFONT.get_string_size("+".join(PackedStringArray(sl)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(14)).x + 12
+	return Rect2(hex_to_pixel(_foe(i, "ghost")) + Vector2(-w / 2.0, 20), Vector2(w, 20 if not phone else 24))
+
 # 귀신 하나와 그 아래 공격 이름
 func _draw_foe(f: Font, picked: bool) -> void:
 	var gp := hex_to_pixel(ghost)
@@ -3096,7 +3126,10 @@ func _draw_foe(f: Font, picked: bool) -> void:
 	var sl := []
 	for pn in cur_pattern.split("+"):
 		sl.append(PAT_NAME.get(pn, ""))
-	draw_string(f, gp + Vector2(-20, 34), "+".join(PackedStringArray(sl)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(14), Color(1, 0.7, 0.7))
+	var tag := _atk_tag_rect(cur)
+	draw_rect(tag, Color(0.1, 0.05, 0.07, 0.8))
+	draw_rect(tag, Color(1, 0.55, 0.55, 0.7), false, 1.0)
+	draw_string(f, tag.position + Vector2(6, tag.size.y - 5), "+".join(PackedStringArray(sl)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(14), Color(1, 0.75, 0.75))
 	if chase_on:
 		draw_arc(hex_to_pixel(chase_center), 12, 0, TAU, 20, Color(1, 0.6, 0.2), 3.0)
 
@@ -4449,50 +4482,25 @@ func _draw_info_popup(f: Font) -> void:
 		if lines.is_empty():
 			info_on = ""
 			return
+	elif info_on == "attack":
+		if info_idx < 0 or info_idx >= foes.size() or String(_foe(info_idx, "foe_end")) != "":
+			info_on = ""
+			return
+		at = hex_to_pixel(_foe(info_idx, "ghost"))
+		lines.append(["%s의 이번 공격" % String(_foe(info_idx, "g")["name"]), Color(1, 1, 1), 17])
+		var pat := String(_foe(info_idx, "cur_pattern"))
+		for pn in pat.split("+"):
+			lines.append(["「%s」" % String(PAT_NAME.get(pn, pn)).trim_suffix("!"), Color(1, 0.6, 0.6), 16])
+			lines.append([PATTERN_TEXT.get(pn, ""), Color(1, 1, 1), 14])
+		if pat != "rest" and pat != "charge":
+			lines.append(["맞으면 체력 -%d, %s" % [MARCH_DMG if pat == "march" else HIT_DMG, _foe(info_idx, "g")["han"]] + " 쌓임", Color(1, 0.8, 0.5), 14])
+		if _foe(info_idx, "angry"):
+			lines.append(["화나서 더 넓게 침", Color(1, 0.5, 0.4), 14])
+		if _foe(info_idx, "shrink") or _foe(info_idx, "no_follow"):
+			lines.append(["공격 칸이 줄어 있음", Color(0.7, 1, 0.7), 14])
 	else:
-		lines.append(["【%s】 %s (%s)" % [g["grade"], g["name"], g["han"]], Color(1, 1, 1), 17])
-		lines.append(["체력 %d / %d · 한 %d / %d" % [ceili(ghost_hp), int(g["hp"]), han_gauge, han_max], Color(1, 1, 1), 14])
-		var nn := []
-		for pn in cur_pattern.split("+"):
-			nn.append(PAT_NAME.get(pn, pn))
-		var nxt := "쉬는 중" if cur_pattern == "rest" else " + ".join(PackedStringArray(nn))
-		if angry:
-			nxt += " (화남: 넓게)"
-		if shrink:
-			nxt += " (범위 줄어듦)"
-		lines.append(["다음 공격: " + nxt, Color(1, 0.6, 0.6), 14])
-		var weak := []
-		var strong := []
-		for k in ["원", "근", "진"]:
-			var m: float = g["resist"][k]
-			if m > 1.0:
-				weak.append(KIND_LABEL[k])
-			elif m < 1.0:
-				strong.append(KIND_LABEL[k])
-		lines.append(["약함: %s   강함: %s" % [", ".join(PackedStringArray(weak)) if weak.size() > 0 else "없음", ", ".join(PackedStringArray(strong)) if strong.size() > 0 else "없음"], Color(0.95, 0.9, 0.6), 14])
-		var rs := []
-		for m in ["달래기", "사연 묻기", "타이르기", "아이템 주기"]:
-			rs.append("%s %s" % [m, known_react(m)])
-		lines.append(["점사: " + " · ".join(PackedStringArray(rs)), Color(0.85, 0.8, 1), 13])
-		if int(g.get("stain", 0)) > 0:
-			lines.append(["지나간 자리에 한 얼룩", Color(0.8, 0.55, 1.0), 13])
-		if g["reflect"]:
-			lines.append(["원(遠) 공격을 되돌림 (내 체력 -%d)" % HIT_DMG, Color(1, 0.5, 0.5), 13])
-		if bool(g.get("crack", false)):
-			lines.append(["세 번 맞으면 깨져서 주변에 얼룩", Color(0.7, 0.85, 1), 13])
-		if g.get("mate", false):
-			lines.append(["짝에게 다가감. 붙으면 나란히 걷기 (피해 10, 떼어 놓으면 취소)" + (" (지금 붙어 있음!)" if _bonded() else ""), Color(1, 0.8, 0.55), 13])
-		if g.get("ink", false):
-			lines.append(["먹물을 남김. 다음 턴에 문서가 그 칸을 침", Color(0.75, 0.75, 1), 13])
-		if g.get("stamp", false):
-			lines.append(["먹물 칸을 침. 붓이 없으면 약해짐", Color(0.75, 0.75, 1), 13])
-		if bool(g.get("cut", false)):
-			lines.append(["금줄을 끊고 지나감", Color(1, 0.75, 0.5), 13])
-		if rooted:
-			lines.append(["묶임: 한 턴 못 움직임", Color(1, 0.9, 0.5), 13])
-		lines.append(["맞으면 나한테 %s +1, 기를 모은 공격에 맞으면 터짐" % g["han"], EMO_COL[g["han"]], 13])
-		for k in st:
-			lines.append(["%s %d: %s" % [k, _st(k), ST_FOE[k]], EMO_COL[k], 13])
+		_draw_foe_sheet(f)
+		return
 	var w := 300.0 if not phone else 400.0
 	var h := 14.0
 	for ln in lines:
@@ -5358,3 +5366,95 @@ func _j(word: String, with_end: String, no_end: String) -> String:
 	if c < 0xAC00 or c > 0xD7A3:
 		return word + no_end
 	return word + (with_end if (c - 0xAC00) % 28 > 0 else no_end)
+
+# ================= 귀신 정보 (귀신을 누르면) =================
+# 왼쪽: 공격력·체력·상성·상태, 오른쪽: 쓰는 기술과 특징. [글, 색, 크기, (문양)]
+func _sheet_left() -> Array:
+	var out := []
+	out.append(["공격력 %d" % HIT_DMG + (" · 나란히 걷기 %d" % MARCH_DMG if g.get("mate", false) else ""), Color(1, 0.6, 0.5), 18])
+	out.append(["체력 %d / %d" % [ceili(ghost_hp), int(g["hp"])], Color(1, 0.8, 0.8), 15])
+	out.append(["한 %d / %d" % [han_gauge, han_max], Color(0.85, 0.7, 1.0), 15])
+	out.append(["한 턴에 %d칸 움직임" % int(g["speed"]) + (" · 이번 턴은 묶임" if rooted else ""), Color(1, 1, 1), 15])
+	for part in [["약점", 1], ["강함", -1]]:
+		var ks := []
+		for k in ["원", "근", "진"]:
+			var m: float = g["resist"][k]
+			if (m > 1.0 and part[1] > 0) or (m < 1.0 and part[1] < 0):
+				ks.append(KIND_LABEL[k])
+		if not ks.is_empty():
+			out.append(["%s %s (내 피해 %s)" % [part[0], ", ".join(PackedStringArray(ks)), "1.5배" if part[1] > 0 else "절반"], Color(0.95, 0.9, 0.6) if part[1] > 0 else Color(0.65, 0.75, 0.95), 15])
+	out.append(["맞으면 나한테 %s 쌓임. 기를 모은 공격에 맞으면 %s 터짐" % [_j(g["han"], "이", "가"), _j(EMO_ST[g["han"]], "으로", "로")], EMO_COL[g["han"]], 14])
+	var rs := []
+	for m in ["달래기", "사연 묻기", "타이르기", "아이템 주기"]:
+		rs.append("%s %s" % [m, known_react(m)])
+	out.append(["한 풀기: " + " · ".join(PackedStringArray(rs)), Color(0.85, 0.8, 1), 14])
+	for k in emo:
+		out.append(["%s %d: 터뜨리면 %s 됨" % [k, _emo(k), _j(EMO_ST[k], "이", "가")], EMO_COL[k], 14])
+	for k in st:
+		out.append(["%s %d: %s" % [k, _st(k), ST_FOE[k]], EMO_COL[k], 14])
+	return out
+
+func _sheet_right() -> Array:
+	var out := []
+	out.append(["쓰는 기술 (▶ 이번 공격)", Color(0.75, 0.85, 1.0), 15])
+	var now := cur_pattern.split("+")
+	var pats: Array = g["patterns"].duplicate()
+	if g.get("stamp", false):
+		pats.append("stamp")
+	if g.get("mate", false):
+		pats.append("march")
+	if not ("charge" in pats):
+		pats.append("charge")
+	for pn in pats:
+		var on: bool = pn in now or (pn == "charge" and "blast" in now)
+		out.append([PATTERN_TEXT[pn], Color(1, 0.85, 0.82) if on else Color(0.9, 0.9, 0.92), 14, ("▶" if on else "") + String(PAT_NAME[pn]).trim_suffix("!"), Color(1, 0.5, 0.45) if on else Color(1, 0.8, 0.6)])
+	var tr := []
+	if is_double():
+		tr.append("한 턴에 공격 두 가지를 함께 씀")
+	if int(g.get("stain", 0)) > 0:
+		tr.append("지나간 자리에 한 얼룩을 남김")
+	if g["reflect"]:
+		tr.append("원(遠) 공격을 되돌림 (내 체력 -%d)" % HIT_DMG)
+	if bool(g.get("crack", false)):
+		tr.append("세 번 맞으면 깨져서 주변에 얼룩")
+	if g.get("mate", false):
+		tr.append("짝에게 다가감. 붙으면 나란히 걷기를 씀")
+	if g.get("ink", false):
+		tr.append("먹물을 남김. 다음 턴에 문서가 그 칸을 침")
+	if g.get("stamp", false):
+		tr.append("붓이 없으면 약해짐")
+	if bool(g.get("cut", false)):
+		tr.append("금줄을 끊고 지나감")
+	if not tr.is_empty():
+		out.append(["특징", Color(0.75, 0.85, 1.0), 15])
+		for t in tr:
+			out.append(["· " + t, Color(0.9, 0.9, 0.92), 13])
+	return out
+
+func _draw_foe_sheet(f: Font) -> void:
+	var cw := 400.0 if not phone else 520.0
+	var nw := 92.0 if not phone else 116.0  # 기술 이름 자리
+	var cols := [_sheet_left(), _sheet_right()]
+	var tall_ := 0.0
+	for c in cols:
+		var h := 0.0
+		for ln in c:
+			h += f.get_multiline_string_size(ln[0], HORIZONTAL_ALIGNMENT_LEFT, cw - (nw if ln.size() > 3 else 0.0), fs(ln[2])).y + 5
+		tall_ = maxf(tall_, h)
+	var w := cw * 2.0 + 72.0
+	var hh := tall_ + 66.0
+	var r := Rect2(640 - w / 2.0 if phone else 320.0, maxf(6.0, (300.0 if not phone else 240.0) - hh / 2.0), w, hh)
+	draw_rect(r, Color(0.08, 0.08, 0.12, 0.97))
+	draw_rect(r, EMO_COL[g["han"]], false, 2.0)
+	draw_string(f, r.position + Vector2(24, 34), "【%s】 %s · %s" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1))
+	draw_string(f, r.position + Vector2(24, 34), "아무 데나 누르면 닫혀요", HORIZONTAL_ALIGNMENT_RIGHT, w - 48, fs(13), Color(0.65, 0.65, 0.7))
+	for i in 2:
+		var x := r.position.x + 24 + i * (cw + 24)
+		var y := r.position.y + 50
+		for ln in cols[i]:
+			var nx := 0.0
+			if ln.size() > 3:
+				nx = nw
+				draw_string(f, Vector2(x, y + fs(ln[2])), ln[3], HORIZONTAL_ALIGNMENT_LEFT, -1, fs(ln[2]), ln[4])
+			y = _wrap(f, x + nx, y, cw - nx, ln[0], fs(ln[2]), ln[1]) + 1
+	draw_rect(Rect2(r.position.x + 24 + cw + 11, r.position.y + 54, 2, hh - 70), Color(1, 1, 1, 0.12))
