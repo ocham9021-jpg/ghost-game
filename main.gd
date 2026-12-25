@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 도움말"
+const VERSION := "12-26 기술 그림"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -2700,6 +2700,9 @@ func _draw_pile_view(f: Font) -> void:
 		_count_badge(self, f, cr, int(cnt[ids[i]]))
 
 func _on_card(i: int) -> void:
+	if info_on == "ghost" and _sheet_click():
+		_build_battle_ui()
+		return
 	if suppress_click:
 		suppress_click = false
 		_build_battle_ui()
@@ -3220,9 +3223,13 @@ func _draw() -> void:
 		_draw_phone_battle(f, sel, aim_id)
 		_draw_floats(f)
 		_draw_jars(f)
-		_draw_info_popup(f)
+		if info_on != "ghost":
+			_hide_under(Rect2())
+			_draw_info_popup(f)
 		_draw_pile_view(f)
 		_paint_cards(f)
+		if info_on == "ghost":
+			_draw_info_popup(f)
 		_draw_tip(f)
 		_draw_st_view(f)
 		_draw_teach(f)
@@ -5792,19 +5799,21 @@ func _sheet_blocks() -> Array:
 
 func _sheet_right() -> Array:
 	var out := []
-	out.append(["쓰는 기술 (▶ 이번 공격)", Color(0.75, 0.85, 1.0), 15])
+	out.append(["쓰는 기술 (▶ 이번 공격). 하늘색 점이 귀신, 초록 점이 나, 빨간 칸이 맞는 칸", Color(0.75, 0.85, 1.0), 15])
 	var now := cur_pattern.split("+")
 	var pats: Array = g["patterns"].duplicate()
 	if g.get("stamp", false):
 		pats.append("stamp")
 	if g.get("mate", false):
 		pats.append("march")
-	if not ("charge" in pats):
+	if not ("charge" in pats) and not (g.get("mate", false) or g.get("ink", false) or g.get("stamp", false)):
 		pats.append("charge")
 	for pn in pats:
 		var on: bool = pn in now or (pn == "charge" and "blast" in now)
-		out.append([PATTERN_TEXT[pn], Color(1, 0.85, 0.82) if on else Color(0.9, 0.9, 0.92), 14, ("▶" if on else "") + String(PAT_NAME[pn]).trim_suffix("!"), Color(1, 0.5, 0.45) if on else Color(1, 0.8, 0.6)])
+		out.append([PATTERN_TEXT[pn], Color(1, 0.85, 0.82) if on else Color(0.9, 0.9, 0.92), 14, ("▶" if on else "") + String(PAT_NAME[pn]).trim_suffix("!"), Color(1, 0.5, 0.45) if on else Color(1, 0.8, 0.6), pn])
 	var tr := []
+	if _is_pair():
+		tr.append("둘이 같이 있으면 한 번에 치는 칸이 그림보다 적음")
 	if is_double():
 		tr.append("한 턴에 공격 두 가지를 함께 씀")
 	if int(g.get("stain", 0)) > 0:
@@ -5838,7 +5847,9 @@ func _draw_foe_sheet(f: Font) -> void:
 	if sheet_all:
 		for ln in _sheet_right():
 			var nm: String = ln[3] if ln.size() > 3 else ""
-			rows.append([ln, nm, f.get_multiline_string_size(ln[0], HORIZONTAL_ALIGNMENT_LEFT, cw if nm != "" else w - 48.0, fs(15)).y + 5.0])
+			rows.append([ln, nm, f.get_multiline_string_size(ln[0], HORIZONTAL_ALIGNMENT_LEFT, cw - PIC_W if nm != "" else w - 48.0, fs(15)).y + 5.0])
+			if nm != "":
+				rows[-1][2] = maxf(rows[-1][2], PIC_H)
 	else:
 		for b in _sheet_blocks():
 			var bh := 12.0
@@ -5850,6 +5861,7 @@ func _draw_foe_sheet(f: Font) -> void:
 	for r0 in rows:
 		hh += r0[2] + (0.0 if sheet_all else 8.0)
 	var r := Rect2(x0, maxf(6.0, (290.0 if not phone else 246.0) - hh / 2.0), w, hh)
+	_hide_under(r.grow(8))
 	_draw_panel(r.grow(8))
 	draw_string(f, r.position + Vector2(24, 38), "【%s】 %s" % [g["grade"], g["name"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1))
 	# 오른쪽 위: 쪽 넘기기
@@ -5872,7 +5884,10 @@ func _draw_foe_sheet(f: Font) -> void:
 			if r0[1] != "":
 				nx = tw
 				draw_string(f, Vector2(r.position.x + 24, y + fs(15)), r0[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs(15), ln[4])
-			_wrap(f, r.position.x + 24 + nx, y, cw if nx > 0.0 else w - 48.0, ln[0], fs(15), ln[1])
+			if nx > 0.0:
+				_pat_pic(ln[5], Vector2(r.position.x + 24 + nx - 8, y))
+				nx += PIC_W
+			_wrap(f, r.position.x + 24 + nx, y, cw - PIC_W if nx > 0.0 else w - 48.0, ln[0], fs(15), ln[1])
 			y += r0[2]
 			continue
 		draw_rect(Rect2(r.position.x + 12, y, w - 24, r0[2]), Color(1, 1, 1, 0.05))
@@ -6113,16 +6128,16 @@ func _draw_hover(f: Font) -> void:
 		for ln in _sheet_right():
 			if ln.size() > 3:
 				if detail:
-					rows.append([ln[3], ln[0], ln[4], white, ""])
+					rows.append([ln[3], ln[0], ln[4], white, "", ln[5]])
 				names.append(ln[3])
 			elif detail and String(ln[0]).begins_with("·"):
 				rows.append(["특징", String(ln[0]).trim_prefix("· "), Color(0.75, 0.85, 1.0), white, ""])
 		if not detail:
 			rows.append(["쓰는 기술", ", ".join(PackedStringArray(names)) + "\n누르면 기술 설명이 나와요", Color(0.75, 0.85, 1.0), Color(0.8, 0.78, 0.76), "-"])
 		else:
-			sub = "쓰는 기술 (▶ 이번 공격) · 아무 데나 누르면 닫혀요"
+			sub = "하늘색 점이 귀신, 초록 점이 나, 빨간 칸이 맞는 칸 (▶ 이번 공격)"
 	_use_foe(keep)
-	var w := 480.0
+	var w := 480.0 if not detail else 580.0
 	var lw := 104.0
 	var hh := 80.0
 	var line := false
@@ -6130,7 +6145,8 @@ func _draw_hover(f: Font) -> void:
 		if ro[4] == "-" and not line:
 			line = true
 			hh += 10.0
-		hh += maxf(f.get_multiline_string_size(ro[1], HORIZONTAL_ALIGNMENT_LEFT, w - 48 - lw, 16).y + 8, 28.0 if ro[4] not in ["", "-"] else 0.0)
+		var pic := PIC_W if ro.size() > 5 else 0.0
+		hh += maxf(f.get_multiline_string_size(ro[1], HORIZONTAL_ALIGNMENT_LEFT, w - 48 - lw - pic, 16).y + 8, PIC_H if pic > 0.0 else (28.0 if ro[4] not in ["", "-"] else 0.0))
 	hh += 16.0
 	var x := at.x + 62 if at.x < 640 else at.x - 62 - w
 	var r := Rect2(Vector2(clampf(x, 6, 1274 - w), clampf(at.y - hh / 2.0, 6, maxf(6.0, 714 - hh))).round(), Vector2(w, hh))
@@ -6151,6 +6167,12 @@ func _draw_hover(f: Font) -> void:
 			_draw_small(ro[4], Vector2(px + 12, y + 13))
 			lx += 28
 		draw_string(f, Vector2(lx, y + 17), ro[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ro[2])
+		if ro.size() > 5:
+			_pat_pic(ro[5], Vector2(px + lw - 14, y))
+			var th := f.get_multiline_string_size(ro[1], HORIZONTAL_ALIGNMENT_LEFT, w - 48 - lw - PIC_W, 16).y
+			_wrap(f, px + lw + PIC_W, y + maxf(0.0, (PIC_H - 8 - th) / 2.0), w - 48 - lw - PIC_W, ro[1], 16, ro[3])
+			y += maxf(PIC_H, th + 8)
+			continue
 		y = maxf(_wrap(f, px + lw, y, w - 48 - lw, ro[1], 16, ro[3]) + 4, y + (28.0 if ro[4] not in ["", "-"] else 0.0))
 
 # 카드에 마우스를 올리면 설명을 다 보여 줌
@@ -6319,3 +6341,80 @@ func _draw_help() -> void:
 		if b[0]:
 			n.draw_style_box(_plank_box(Color(1.14, 1.14, 1.14)), b[1])
 			n.draw_string(f, b[1].position + Vector2(0, 36), b[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 22, INK)
+
+# ================= 기술 범위를 작은 육각형 그림으로 =================
+const PIC_W := 92.0
+const PIC_H := 66.0
+# 귀신은 (0,0), 나는 보통 오른쪽 2칸
+func _pat_cells(p: String) -> Array:
+	var me := Vector2i(2, 0)
+	var hit := []
+	var warn := []
+	match p:
+		"ring":
+			me = Vector2i(1, 0)
+			hit = DIRS.duplicate()
+		"line":
+			hit = [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)]
+		"double":
+			for k in [1, 2, 3]:
+				hit.append(Vector2i(k, 0))
+				hit.append(Vector2i(-k, 0))
+		"chase":
+			hit = [me] + DIRS.map(func(d): return me + d).filter(func(h): return h != Vector2i.ZERO)
+		"fan":
+			for k in [1, 2]:
+				hit.append_array([DIRS[0] * k, DIRS[1] * k, DIRS[5] * k])
+		"drop":
+			hit = [me, me + DIRS[1], me + DIRS[4]]
+		"star":
+			hit = DIRS.map(func(d): return d * 2)
+		"far":
+			hit = [Vector2i(2, 0), Vector2i(2, -1), Vector2i(1, 1), Vector2i(2, -2), Vector2i(0, 2), Vector2i(1, -2)]
+		"charge", "blast":
+			me = Vector2i(1, 0)
+			for q in range(-3, 4):
+				for t in range(-3, 4):
+					var h := Vector2i(q, t)
+					if dist(h, Vector2i.ZERO) <= 3 and dist(h, me) <= 2 and h != Vector2i.ZERO:
+						(warn if p == "charge" else hit).append(h)
+		"sweep":
+			me = Vector2i(1, 0)
+			for k in range(-3, 4):
+				if dist(me + DIRS[5] * k, Vector2i.ZERO) <= 3:
+					hit.append(me + DIRS[5] * k)
+				if dist(me + DIRS[5] * k + DIRS[0], Vector2i.ZERO) <= 3:
+					warn.append(me + DIRS[5] * k + DIRS[0])
+		"stamp":
+			hit = [me, me + DIRS[1], me + DIRS[2], me + DIRS[4], me + DIRS[5]]
+		"march":
+			for k in [1, 2, 3]:
+				hit.append(Vector2i(k, 0))
+				hit.append(Vector2i(k - 1, 1))
+	return [me, hit, warn]
+
+func _pat_pic(p: String, at: Vector2) -> void:
+	var pc := _pat_cells(p)
+	var s := 5.4
+	var mid := at + Vector2(40, PIC_H / 2.0 - 3)
+	for q in range(-3, 4):
+		for t in range(-3, 4):
+			var h := Vector2i(q, t)
+			if dist(h, Vector2i.ZERO) > 3:
+				continue
+			var c := mid + Vector2(s * sqrt(3.0) * (q + t * 0.5), s * 1.5 * t)
+			var pts := PackedVector2Array()
+			for i in 6:
+				pts.append(c + Vector2(0, -s + 0.6).rotated(i * PI / 3.0))
+			var col := Color(0.32, 0.26, 0.25)
+			if h in pc[1]:
+				col = Color(0.86, 0.2, 0.18)
+			elif h in pc[2]:
+				col = Color(0.93, 0.75, 0.25)
+			draw_colored_polygon(pts, col)
+			if h == Vector2i.ZERO:
+				draw_circle(c, 3.6, Color(0.08, 0.06, 0.08))
+				draw_circle(c, 2.8, Color(0.8, 0.88, 1.0))
+			elif h == pc[0]:
+				draw_circle(c, 3.6, Color(0.08, 0.06, 0.08))
+				draw_circle(c, 2.8, Color(0.4, 0.95, 0.55))
