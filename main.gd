@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 물건 줍기"
+const VERSION := "12-26 귀신 대장간"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -3243,7 +3243,7 @@ func _draw_deck_screen(f: Font) -> void:
 
 
 # ================= 지도 =================
-const NODE_NAMES := {"ghost": "귀신", "pair": "귀신 둘", "elite": "강한 귀신", "shop": "상점", "event": "이벤트", "house": "버려진 집", "rest": "쉼터", "boss": "우두머리"}
+const NODE_NAMES := {"ghost": "귀신", "pair": "귀신 둘", "elite": "강한 귀신", "shop": "상점", "event": "이벤트", "house": "버려진 집", "smith": "대장간", "rest": "쉼터", "boss": "우두머리"}
 const NODE_COLORS := {"ghost": Color(0.85, 0.85, 0.95), "pair": Color(0.55, 0.7, 1.0), "elite": Color(0.95, 0.35, 0.35), "shop": Color(0.95, 0.8, 0.3),
 	"event": Color(0.7, 0.5, 1.0), "rest": Color(0.4, 0.9, 0.5), "boss": Color(1.0, 0.2, 0.2)}
 
@@ -3270,10 +3270,11 @@ func _make_map() -> void:
 					if fl >= 2 and not has_pair and randf() < PAIR_CHANCE:
 						t = "pair"
 						has_pair = true
-				elif r < 54: t = "event"
-				elif r < 64: t = "house"
-				elif r < 74: t = "shop"
-				elif r < 85: t = "rest"
+				elif r < 52: t = "event"
+				elif r < 61: t = "house"
+				elif r < 70: t = "smith" if fl >= 3 else "house"   # 대장간은 바칠 것이 모일 때쯤부터
+				elif r < 79: t = "shop"
+				elif r < 87: t = "rest"
 				else: t = "elite"
 			var x := 640.0 if n == 1 else 340.0 + i * (600.0 / (n - 1))
 			row.append({"type": t, "x": x, "links": []})
@@ -3365,6 +3366,8 @@ func _enter_node(fl: int, i: int) -> void:
 			_open_rest()
 		"house":
 			_open_house()
+		"smith":
+			_open_smith()
 
 func _draw_map(f: Font) -> void:
 	_draw_scroll()
@@ -3496,7 +3499,7 @@ func _bag_list() -> Array:
 
 func _bag_text(k: String) -> String:
 	if bag_tab == 1:
-		return "「제물상」 카드로 귀신에게 바치는 물건이에요. 귀신이 바라는 물건이면 더 잘 통해요.\n\n싸움판에서 줍거나 버려진 집에서 얻고, 바치면 없어져요."
+		return "「제물상」 카드로 귀신에게 바치는 물건이에요. 귀신이 바라는 물건이면 더 잘 통해요.\n\n대장간에 바치면 그 물건 주인의 카드를 만들 수 있어요.\n\n싸움판에서 줍거나 버려진 집에서 얻고, 바치면 없어져요."
 	if bag_tab == 2:
 		if RELICS.has(k):
 			return "유물\n\n" + RELICS[k]
@@ -3747,6 +3750,116 @@ func _take_thing(nm: String) -> void:
 	message = "버려진 집에서 「%s」%s 챙겼어요" % [nm, _j(nm, "을", "를").trim_prefix(nm)]
 	_show_map()
 
+# ---------- 귀신 대장간 ----------
+# 물건 하나와 같은 감정의 귀신 카드를 바치면, 그 물건 주인 귀신의 아직 없는 카드가 1장 나옴
+const SMITH_NEED := {"念": 2, "縛": 2, "怨": 3, "惡": 4, "神": 5}
+var smith_thing := ""            # 바치려고 고른 물건
+var smith_put := {}              # 바치려고 고른 카드 -> 장수
+var smith_got := ""              # 방금 만든 카드
+
+func _open_smith() -> void:
+	mode = "event"
+	event_id = "smith"
+	room_title = "귀신 대장간"
+	_smith_list()
+
+func _thing_owner(nm: String) -> Dictionary:
+	for gg in GHOSTS:
+		if gg["item"] == nm:
+			return gg
+	return {}
+
+# 그 물건으로 나올 수 있는, 아직 없는 카드
+func _smith_pool(nm: String) -> Array:
+	var who: String = _thing_owner(nm)["name"]
+	var out := []
+	for group in FOE_CARDS[KIN.get(who, who)]:
+		for id in group:
+			if int(owned.get(id, 0)) <= 0:
+				out.append(id)
+	return out
+
+# 가진 귀신 카드 중 이 감정인 것
+func _han_cards(han: String) -> Array:
+	return GHOST_CARD_ORDER.filter(func(id): return int(owned.get(id, 0)) > 0 and _ghost_def(CARDS[id]["from"]).get("han", "") == han)
+
+func _han_count(han: String) -> int:
+	var n := 0
+	for id in _han_cards(han):
+		n += int(owned[id])
+	return n
+
+# 두 줄로 늘어놓는 단추들과 맨 아래 단추
+func _smith_buttons(list: Array, bottom: Array) -> void:
+	_clear_ui()
+	for i in list.size():
+		var b: Array = list[i]
+		_btn(b[0], Vector2(664 + (i % 2) * 284, 352 + floori(i / 2.0) * 52), Vector2(276, 46), b[1], b[2])
+	for i in bottom.size():
+		var b: Array = bottom[i]
+		_btn(b[0], Vector2(664 + i * 284, 628), Vector2(276, 46), b[1], b[2])
+	queue_redraw()
+
+func _smith_list() -> void:
+	smith_thing = ""
+	smith_put = {}
+	smith_got = ""
+	var names := []
+	for nm in items:
+		if not (nm in names):
+			names.append(nm)
+	room_text = "푸른 도깨비불이 타오르는 대장간이에요. 물건 하나와 그 감정의 귀신 카드를 바치면 새 귀신 카드를 만들어 줘요." if not names.is_empty() else "바칠 물건이 없어요. 물건은 싸움판에서 줍거나 버려진 집에서 얻어요."
+	var list := []
+	for nm in names.slice(0, 10):
+		var o := _thing_owner(nm)
+		var need: int = SMITH_NEED[o["grade"]]
+		var none := _smith_pool(nm).is_empty()
+		list.append(["%s · %s" % [nm, "다 가졌어요" if none else "%s %d/%d장" % [o["han"], mini(_han_count(o["han"]), need), need]], _smith_pick.bind(nm), none or _han_count(o["han"]) < need])
+	_smith_buttons(list, [["나가기", _show_map, false]])
+
+func _smith_pick(nm: String) -> void:
+	smith_thing = nm
+	smith_put = {}
+	_smith_cards()
+
+func _smith_left() -> int:
+	var n: int = SMITH_NEED[_thing_owner(smith_thing)["grade"]]
+	for id in smith_put:
+		n -= int(smith_put[id])
+	return n
+
+func _smith_cards() -> void:
+	var han: String = _thing_owner(smith_thing)["han"]
+	var left := _smith_left()
+	var put := []
+	for id in smith_put:
+		put.append("%s %d장" % [CARDS[id]["name"], smith_put[id]])
+	room_text = "「%s」%s 함께 바칠 %s 카드를 고르세요. " % [smith_thing, _j(smith_thing, "과", "와").trim_prefix(smith_thing), han] + ("%d장 남았어요." % left if left > 0 else "이제 만들 수 있어요!") + ("\n바칠 카드: " + ", ".join(PackedStringArray(put)) if not put.is_empty() else "")
+	var list := []
+	for id in _han_cards(han).slice(0, 10):
+		var rest := int(owned[id]) - int(smith_put.get(id, 0))
+		list.append(["%s (%d장)" % [CARDS[id]["name"], rest], _smith_add.bind(id), rest <= 0 or left <= 0])
+	_smith_buttons(list, [["다시 고르기", _smith_list, false], ["바치고 만들기", _smith_make, left > 0]])
+
+func _smith_add(id: String) -> void:
+	smith_put[id] = int(smith_put.get(id, 0)) + 1
+	_smith_cards()
+
+func _smith_make() -> void:
+	var pool := _smith_pool(smith_thing)
+	if pool.is_empty() or _smith_left() > 0 or not (smith_thing in items):
+		return
+	smith_got = pool.pick_random()   # 바치기 전에 정해서, 방금 바친 카드가 도로 나오지 않음
+	items.erase(smith_thing)
+	for id in smith_put:
+		owned[id] = int(owned[id]) - int(smith_put[id])
+		if int(owned[id]) <= 0:
+			owned.erase(id)
+	_fix_deck()
+	owned[smith_got] = int(owned.get(smith_got, 0)) + 1
+	room_text = "도깨비불 속에서 「%s」 카드가 나왔어요! 덱 짜기에서 넣을 수 있어요." % CARDS[smith_got]["name"]
+	_smith_buttons([], [["더 만들기", _smith_list, items.is_empty()], ["나가기", _show_map, false]])
+
 # ---------- 이벤트 ----------
 const EVENTS := ["shrine", "omikuji", "mahjong", "chapel", "gut", "fox", "taoist", "exorcist", "mountain"]
 
@@ -3914,9 +4027,13 @@ func _draw_room(f: Font) -> void:
 	# 이벤트·쉼터: 그림은 왼쪽이 주인공, 글은 오른쪽 쪽지에
 	_draw_place("rest" if mode == "rest" else event_id)
 	_draw_note(Rect2(664, 110, 560, 230))
-	_draw_dot("node_rest" if mode == "rest" else ("node_house" if event_id == "house" else "node_event"), Vector2(1176, 154))
+	_draw_dot("node_rest" if mode == "rest" else ("node_" + event_id if event_id in ["house", "smith"] else "node_event"), Vector2(1176, 154))
 	draw_string(f, Vector2(690, 160), room_title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(30), INK)
 	draw_multiline_string(f, Vector2(690, 214), room_text, HORIZONTAL_ALIGNMENT_LEFT, 510, fs(19), 4, INK)
+	if event_id == "smith" and mode == "event":
+		info = "바친 물건과 카드는 돌아오지 않아요"
+		if smith_got != "":
+			_draw_big_card(f, smith_got, Rect2(814, 352, 260, 266))
 	draw_string(f, Vector2(690, 322), info, HORIZONTAL_ALIGNMENT_LEFT, 520, fs(15), INK2)
 
 func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
