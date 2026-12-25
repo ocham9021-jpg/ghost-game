@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 귀신 설명"
+const VERSION := "12-26 나무판"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -277,6 +277,7 @@ const USE_FX := false            # 그림 효과(pixelfx) 켜기/끄기. 지금�
 var fan_from := Vector2i.ZERO      # 부채꼴 공격을 정한 자리
 var fan_dir := Vector2i.ZERO
 var log_lines: Array = []        # 최근 일 기록
+var log_open := false            # 기록 보기를 눌러 펼쳤는지
 var hover_hex := Vector2i(99, 99)
 const CARD_BASE := {"salt": 7.0, "pat": 3.0, "water": 7.0, "arrow": 7.0, "peach": 10.0, "silver": 3.0, "talisman": 7.0,
 	"g_flame": 3.0, "s_ash": 10.0, "a_rust": 6.0, "g_fork": 6.0, "b_snip": 3.0, "s_finish": 10.0, "g_rain": 6.0, "s_shower": 9.0, "b_pour": 3.0, "a_thread": 3.0,
@@ -628,8 +629,53 @@ func _plank_box(tint: Color) -> StyleBox:
 	sb.texture_margin_top = 8
 	sb.texture_margin_bottom = 8
 	sb.modulate_color = tint
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
 	plank_boxes[tint] = sb
 	return sb
+
+# 싸움 화면 옆 옻칠 나무판: 귀퉁이 쇠 장식은 그대로 두고 가운데만 이어 붙임
+var panel_box: StyleBoxTexture = null
+func _draw_panel(r: Rect2) -> void:
+	var t := _mtex("panel")
+	if t == null:
+		draw_rect(r, Color(0.14, 0.1, 0.11))
+		return
+	if panel_box == null:
+		var img := t.get_image()
+		img.resize(int(img.get_width() * PX), int(img.get_height() * PX), Image.INTERPOLATE_NEAREST)
+		panel_box = StyleBoxTexture.new()
+		panel_box.texture = ImageTexture.create_from_image(img)
+		panel_box.set_texture_margin_all(20)
+		panel_box.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		panel_box.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	draw_style_box(panel_box, r)
+
+# 싸움 화면 왼쪽의 한지 쪽지
+const NOTE_R := Rect2(6, 262, 310, 316)
+func _draw_talk(f: Font) -> void:
+	draw_rect(NOTE_R, INK2)
+	draw_rect(NOTE_R.grow(-2), Color(0.95, 0.89, 0.73))
+	draw_rect(NOTE_R.grow(-6), Color(INK2, 0.35), false, 2.0)
+	var x := NOTE_R.position.x + 16
+	var w := NOTE_R.size.x - 32
+	var y := NOTE_R.position.y + 30
+	if log_open:
+		draw_string(f, Vector2(x, y), "지나간 일", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK_RED)
+		y += 26
+		for i in log_lines.size():
+			var ln := "· " + String(log_lines[i])
+			draw_multiline_string(f, Vector2(x, y), ln, HORIZONTAL_ALIGNMENT_LEFT, w, 14, 2, INK if i == log_lines.size() - 1 else INK2)
+			y += 52 if f.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > w else 31
+		return
+	y = _wrap(f, x, y, w, message, 17, INK)
+	_wrap(f, x, y + 10, w, _who() + ": \"" + g["hint"] + "\"", 15, INK2)
+
+func _on_log() -> void:
+	log_open = not log_open
+	_build_battle_ui()
 
 func _plank_style(b: Button) -> void:
 	b.add_theme_stylebox_override("normal", _plank_box(Color(1.14, 1.14, 1.14)))
@@ -2579,12 +2625,13 @@ func _build_battle_ui() -> void:
 		b.text = ""
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
+	var first := ui.get_child_count()
 	var bw := 110.0 if not phone else floorf((230.0 + ox) / 2.0)
 	var by := 588.0 if not phone else 592.0
 	var bh := 78.0 if not phone else 116.0
 	var tw := 280.0 if not phone else 286.0 + ox
 	var tx := 20.0 if not phone else 12.0 - ox
-	_btn(("뽑을 덱\n%d" if not phone else "덱\n%d") % draw_pile.size(), Vector2(308, 618), Vector2(64, 92), _on_pile.bind("draw"))
+	_btn(("뽑을\n덱\n%d" if not phone else "덱\n%d") % draw_pile.size(), Vector2(308, 618), Vector2(64, 92), _on_pile.bind("draw"))
 	_btn("버린\n카드\n%d" % discard.size(), Vector2(958, 618), Vector2(64, 92), _on_pile.bind("discard"))
 	_btn("턴 끝", Vector2(1030, by), Vector2(bw * 2 + 10, bh), _on_end_turn, game_over)
 	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(tx, 636 if not phone else 592), Vector2(tw, 34 if not phone else 56), _on_pick,
@@ -2599,10 +2646,21 @@ func _build_battle_ui() -> void:
 	if mind >= 20 and not game_over:
 		var tb := _btn("접신! (한 +2, 카드 1.5배)", Vector2(1030 if not phone else tx, by - 52 if not phone else 528), Vector2(bw * 2 + 10 if not phone else tw, 44 if not phone else 58), _on_trance)
 		tb.modulate = Color(0.6, 1.0, 0.92)
+	if not phone:
+		_btn("접기" if log_open else "기록 보기", Vector2(NOTE_R.end.x - 116, NOTE_R.end.y - 48), Vector2(100, 34), _on_log)
+		for bi in range(first, ui.get_child_count()):
+			var pb: Button = ui.get_child(bi)
+			_plank_style(pb)
+			if pb.text == "턴 끝":
+				pb.add_theme_font_size_override("font_size", 24)
+		bb.add_theme_stylebox_override("normal", _plank_box(Color(1.35, 0.92, 0.8) if boost else Color(1.14, 1.14, 1.14)))
+		bb.add_theme_stylebox_override("pressed", _plank_box(Color(1.35, 0.92, 0.8)))
+		bb.add_theme_stylebox_override("hover_pressed", _plank_box(Color(1.35, 1.0, 0.85)))
+		bb.add_theme_color_override("font_hover_pressed_color", INK)
 	for ji in bjars.size():
 		_ghost_btn(_jar_rect(ji), _on_jar.bind(ji))
-	_ghost_btn(Rect2(tx, 122, 300, 64) if not phone else Rect2(tx, 164, tw, 68), _on_st.bind("me"))
-	var ey := 34.0 if not phone else 36.0
+	_ghost_btn(Rect2(tx, 128, 284, 70) if not phone else Rect2(tx, 164, tw, 68), _on_st.bind("me"))
+	var ey := 40.0 if not phone else 36.0
 	for fi in foes.size():
 		if String(_foe(fi, "foe_end")) == "":
 			_ghost_btn(Rect2(964, ey + (68 if not phone else 88), 300, 42), _on_st.bind("foe%d" % fi))
@@ -2611,7 +2669,7 @@ func _build_battle_ui() -> void:
 			ey += FOE_ROW if not phone else 44.0
 	queue_redraw()
 
-const FOE_ROW := 124.0
+const FOE_ROW := 130.0
 
 func _on_pile(which: String) -> void:
 	pile_view = "" if pile_view == which else which
@@ -2891,7 +2949,9 @@ func _tile_lines(h: Vector2i) -> Array:
 # ================= 그리기 =================
 func _draw() -> void:
 	var f := KFONT
-	if phone:
+	if not phone:
+		draw_rect(Rect2(-position, get_viewport_rect().size), Color(0.11, 0.09, 0.12))
+	else:
 		var vs := get_viewport_rect().size
 		draw_rect(Rect2(-position, vs), Color(0.11, 0.09, 0.12) if mode in PAPER_MODES or tall else Color(0.2, 0.2, 0.22))
 		if tall:
@@ -3117,26 +3177,21 @@ func _draw() -> void:
 		_draw_teach(f)
 		return
 	# 왼쪽 정보
-	draw_string(f, Vector2(20, 30), "턴 %d   (지도 %d / %d층)" % [turn, cur_floor + 1, FLOORS], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
-	draw_string(f, Vector2(20, 58), "내 체력 %d / %d" % [player_hp, HP_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
-	_draw_bar(Vector2(150, 49), 150, float(player_hp) / HP_MAX, Color(0.9, 0.4, 0.4))
-	_draw_tokens(f, Vector2(20, 82), "행동 토큰", action_tokens, action_max, Color(0.4, 0.9, 0.5))
-	draw_string(f, Vector2(200, 88), "공짜 이동 %d" % free_move, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.9, 1.0))
-	_draw_tokens(f, Vector2(20, 106), "한 토큰", han_tokens, 0, Color(0.75, 0.5, 1.0))
-	_draw_mind(f, 20, 128, 290)
-	_draw_chips(f, 20, 148, 300, my_emo, _my_chips())
-	draw_string(f, Vector2(20, 204), "재료 %d · 조각 %d · 운 %+d%%" % [materials, shards, luck_bonus() + mind], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.8, 0.8))
+	_draw_panel(Rect2(4, 6, 314, 252))
+	draw_string(f, Vector2(26, 42), "턴 %d   (지도 %d / %d층)" % [turn, cur_floor + 1, FLOORS], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	draw_string(f, Vector2(26, 68), "내 체력 %d / %d" % [player_hp, HP_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
+	_draw_bar(Vector2(156, 59), 142, float(player_hp) / HP_MAX, Color(0.9, 0.4, 0.4))
+	_draw_tokens(f, Vector2(26, 92), "행동 토큰", action_tokens, action_max, Color(0.4, 0.9, 0.5))
+	draw_string(f, Vector2(212, 98), "공짜 이동 %d" % free_move, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.9, 1.0))
+	_draw_tokens(f, Vector2(26, 116), "한 토큰", han_tokens, 0, Color(0.75, 0.5, 1.0))
+	_draw_mind(f, 26, 136, 276)
+	_draw_chips(f, 22, 154, 284, my_emo, _my_chips())
+	draw_string(f, Vector2(26, 214), "재료 %d · 조각 %d · 운 %+d%%" % [materials, shards, luck_bonus() + mind], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.8, 0.8))
 	if relics.size() > 0:
-		draw_string(f, Vector2(20, 222), "유물: " + ", ".join(PackedStringArray(relics)), HORIZONTAL_ALIGNMENT_LEFT, 330, 14, Color(0.95, 0.85, 0.5))
+		draw_string(f, Vector2(26, 234), "유물: " + ", ".join(PackedStringArray(relics)), HORIZONTAL_ALIGNMENT_LEFT, 276, 14, Color(0.95, 0.85, 0.5))
 	if next_turn_han > 0:
-		draw_string(f, Vector2(200, 112), "다음 턴 +%d" % next_turn_han, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.6, 1.0))
-	# 기록창
-	draw_string(f, Vector2(20, 244), "기록", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.7, 0.7))
-	var ly := 262.0
-	for i in log_lines.size():
-		var a := 0.45 + 0.55 * float(i + 1) / log_lines.size()
-		draw_multiline_string(f, Vector2(20, ly), "· " + log_lines[i], HORIZONTAL_ALIGNMENT_LEFT, 290, 14, 2, Color(1, 1, 1, a))
-		ly += 44
+		draw_string(f, Vector2(212, 122), "다음 턴 +%d" % next_turn_han, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.6, 1.0))
+	_draw_talk(f)
 	# 미리 보기
 	if aim_id != "" and needs_ghost(aim_id) and _foe_at(hover_hex) >= 0 and card_range(aim_id, hover_hex):
 		_use_foe(_foe_at(hover_hex))
@@ -3147,20 +3202,18 @@ func _draw() -> void:
 			draw_string(f, gp2, pt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 0.7))
 		_use_foe(sel)
 	_draw_floats(f)
-	var hy := 34.0
+	_draw_panel(Rect2(962, 6, 314, 286))
+	var hy := 40.0
 	for fi in foes.size():
 		_use_foe(fi)
 		_draw_foe_bars(f, hy, fi == sel)
 		hy += FOE_ROW
 	_use_foe(sel)
 	if foes.size() == 1:
-		draw_string(f, Vector2(968, hy), "귀신이나 표시된 칸을 누르면 설명이 떠요", HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.65, 0.65, 0.7))
+		draw_string(f, Vector2(984, 268), "귀신이나 표시된 칸을 누르면 설명이 떠요", HORIZONTAL_ALIGNMENT_LEFT, 280, 14, Color(0.65, 0.65, 0.7))
 	_draw_jars(f)
 	_draw_info_popup(f)
 	_draw_pile_view(f)
-	# 판이 커져서 귀신 말과 알림은 왼쪽 아래로
-	var my := _wrap(f, 20, 420, 290, _who() + ": \"" + g["hint"] + "\"", 15, Color(0.8, 0.8, 0.95))
-	_wrap(f, 20, my + 4, 290, message, 16, Color(1, 1, 1))
 	_paint_cards(f)
 	_draw_tip(f)
 	_draw_st_view(f)
@@ -3206,16 +3259,16 @@ func _draw_foe_bars(f: Font, y: float, picked: bool) -> void:
 	var head := "【%s】 %s" % [g["grade"], g["name"]]
 	if _is_pair():
 		head = ("▶ " if picked and not gone else "") + head + ((" · " + foe_end) if gone else "")
-	draw_string(f, Vector2(968, y), head, HORIZONTAL_ALIGNMENT_LEFT, 300, 20 if not _is_pair() else 17, col)
+	draw_string(f, Vector2(978, y), head, HORIZONTAL_ALIGNMENT_LEFT, 284, 20 if not _is_pair() else 17, col)
 	if gone:
 		return
-	_draw_traits(f, Vector2(976, y + 20), 15)
+	_draw_traits(f, Vector2(984, y + 20), 15)
 	y += 20.0
-	_draw_bar(Vector2(968, y + 14), 220, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
-	_draw_bar(Vector2(968, y + 32), 220, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
-	draw_string(f, Vector2(1194, y + 24), "체력 %d/%d" % [ceili(ghost_hp), int(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 0.75, 0.75))
-	draw_string(f, Vector2(1194, y + 42), "한 %d/%d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.7, 1.0))
-	_draw_chips(f, 968, y + 50, 300, emo, st)
+	_draw_bar(Vector2(984, y + 14), 188, ghost_hp / float(g["hp"]), Color(0.9, 0.4, 0.4))
+	_draw_bar(Vector2(984, y + 32), 188, float(han_gauge) / han_max, Color(0.7, 0.4, 0.9))
+	draw_string(f, Vector2(1180, y + 24), "체력 %d/%d" % [ceili(ghost_hp), int(g["hp"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 0.75, 0.75))
+	draw_string(f, Vector2(1180, y + 42), "한 %d/%d" % [han_gauge, han_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.7, 1.0))
+	_draw_chips(f, 980, y + 50, 284, emo, st)
 
 # 이름 아래: 감정과 약점
 func _draw_traits(f: Font, at: Vector2, size: int) -> void:
@@ -5579,7 +5632,7 @@ func _draw_jars(f: Font) -> void:
 		var used: bool = j["used"]
 		var on := jar_sel == i or jar_aim == i
 		var han: String = _ghost_def(who).get("han", "")
-		draw_rect(r, Color(0.14, 0.13, 0.17) if not on else Color(0.25, 0.2, 0.12))
+		draw_rect(r, (Color(0.14, 0.13, 0.17) if phone else Color(0.14, 0.1, 0.106)) if not on else Color(0.25, 0.2, 0.12))
 		draw_rect(r, Color(1.0, 0.82, 0.35) if on else Color(EMO_COL.get(han, Color.WHITE), 0.25 if used else 0.8), false, 2.0)
 		_draw_jar(who, r.position + Vector2(34, 37), 0.4 if used else 1.0, true)
 		var tx := r.position.x + 68
