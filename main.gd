@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-24 큰 배경"
+const VERSION := "12-25 카드 그림"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -347,7 +347,8 @@ func _mark(name: String, c: Vector2, a := 1.0, rot := 0.0) -> bool:
 		draw_texture_rect(t, Rect2((c - sz / 2.0).round(), sz), false, Color(1, 1, 1, a))
 	return true
 var card_frames := {}             # 카드 틀 (Gemini)
-var card_icons := {}              # 카드 그림 (res://art/cards/<id>.png)
+var card_icons := {}              # 손패용 작은 그림 51×36칸 (res://art/cards/<id>.png)
+var card_bigs := {}               # 큰 카드용 그림 76×52칸 (res://art/cards/<id>_big.png)
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 픽셀 그림이 번지지 않게
@@ -368,6 +369,9 @@ func _ready() -> void:
 		var ip := "res://art/cards/%s.png" % cid
 		if ResourceLoader.exists(ip):
 			card_icons[cid] = load(ip)
+		var bp := "res://art/cards/%s_big.png" % cid
+		if ResourceLoader.exists(bp):
+			card_bigs[cid] = load(bp)
 	CARDS = BASE_CARDS.duplicate(true)
 	CARDS.merge(ALLY_CARDS.duplicate(true))
 	CARDS.merge(GHOST_CARDS.duplicate(true))
@@ -976,7 +980,7 @@ func _show_reward(text: String) -> void:
 	reward_from = rw["from"]
 	_clear_ui()
 	for i in reward_opts.size():
-		_btn("이걸로 고르기", Vector2(200 + i * 300, 420), Vector2(260, 44), _pick_reward.bind(reward_opts[i]))
+		_btn("이걸로 고르기", Vector2(200 + i * 300, 416), Vector2(260, 46), _pick_reward.bind(reward_opts[i]))
 	queue_redraw()
 
 func _pick_reward(id: String) -> void:
@@ -2521,7 +2525,7 @@ func _draw() -> void:
 		draw_string(f, Vector2(80, 76), "한이 풀렸어요 — 카드 한 장을 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
 		draw_string(f, Vector2(80, 108), "%s의 능력과 동료 카드 중에서 나왔어요" % reward_from, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
 		for i in reward_opts.size():
-			_draw_big_card(f, reward_opts[i], Rect2(200 + i * 300, 170, 260, 230))
+			_draw_big_card(f, reward_opts[i], Rect2(200 + i * 300, 140, 260, 266))
 		return
 	if mode in ["shop", "event", "rest"]:
 		_draw_room(f)
@@ -3075,6 +3079,14 @@ func _draw_bag(f: Font) -> void:
 			var c: Dictionary = CARDS[k]
 			label = c["name"]
 			var col := _card_type_color(c)
+			if card_icons.has(k):
+				var isz: Vector2 = card_icons[k].get_size() * PX
+				var ir := Rect2((r.position + Vector2(60 - isz.x / 2.0, 10)).round(), isz)
+				draw_texture_rect(card_icons[k], ir, false)
+				draw_rect(ir.grow(1), col, false, 2.0)
+				_txt(f, r.position + Vector2(10, 102), "%d장" % int(owned[k]), 15, INK2, 100, HORIZONTAL_ALIGNMENT_CENTER)
+				_txt(f, Vector2(r.position.x - 4, r.end.y + 16), label, 14, INK, 128, HORIZONTAL_ALIGNMENT_CENTER)
+				continue
 			draw_rect(Rect2(r.position + Vector2(14, 14), Vector2(92, 8)), col)
 			var tag: String = KIND_LABEL.get(c.get("kind", ""), "공격") if c["type"] == "attack" else {"soothe": "한 풀기", "ally": "동료"}.get(c["type"], "기술")
 			_txt(f, r.position + Vector2(10, 46), tag, 14, col, 100, HORIZONTAL_ALIGNMENT_CENTER)
@@ -3095,8 +3107,8 @@ func _draw_bag(f: Font) -> void:
 		return
 	var sel: String = list[clampi(bag_sel, 0, list.size() - 1)]
 	if bag_tab == 0:
-		_draw_big_card(f, sel, Rect2(box.position + Vector2(30, 30), Vector2(290, 250)))
-		_txt(f, box.position + Vector2(30, 316), "덱에 넣은 장수: %d" % int(deck_counts.get(sel, 0)), 17)
+		_draw_big_card(f, sel, Rect2(box.position + Vector2(30, 30), Vector2(290, 290)))
+		_txt(f, box.position + Vector2(30, 356), "덱에 넣은 장수: %d" % int(deck_counts.get(sel, 0)), 17)
 		return
 	if bag_tab == 3:
 		var gt := _art_of(sel)
@@ -3175,13 +3187,13 @@ func _shop_ui() -> void:
 		return
 	for i in shop_offer.size():
 		var id: String = shop_offer[i]
-		_btn("사기 (재료 2)", Vector2(200 + i * 300, 380), Vector2(260, 44), _buy_card.bind(id), materials < 2)
-	_btn("덱 최대 장수 +2 (재료 3)", Vector2(200, 470), Vector2(260, 46), _buy_deck, materials < 3 or deck_max >= 14)
-	_btn("카드 1장 버리기 (재료 1)", Vector2(500, 470), Vector2(260, 46), _shop_start_discard, materials < 1 or owned_total() <= 5)
-	_btn("새로 고침 (재료 1)", Vector2(800, 470), Vector2(260, 46), _shop_refresh, materials < 1)
+		_btn("사기 (재료 2)", Vector2(200 + i * 300, 414), Vector2(260, 44), _buy_card.bind(id), materials < 2)
+	_btn("덱 최대 장수 +2 (재료 3)", Vector2(200, 478), Vector2(260, 44), _buy_deck, materials < 3 or deck_max >= 14)
+	_btn("카드 1장 버리기 (재료 1)", Vector2(500, 478), Vector2(260, 44), _shop_start_discard, materials < 1 or owned_total() <= 5)
+	_btn("새로 고침 (재료 1)", Vector2(800, 478), Vector2(260, 44), _shop_refresh, materials < 1)
 	if shop_relic != "":
-		_btn("유물 「%s」: %s (재료 5)" % [shop_relic, RELICS[shop_relic]], Vector2(200, 530), Vector2(860, 46), _buy_relic, materials < 5)
-	_btn("나가기", Vector2(500, 600), Vector2(260, 50), _show_map)
+		_btn("유물 「%s」: %s (재료 5)" % [shop_relic, RELICS[shop_relic]], Vector2(200, 530), Vector2(860, 44), _buy_relic, materials < 5)
+	_btn("나가기", Vector2(500, 594), Vector2(260, 48), _show_map)
 	queue_redraw()
 
 func _buy_card(id: String) -> void:
@@ -3406,7 +3418,7 @@ func _draw_room(f: Font) -> void:
 		if discard_mode:
 			return
 		for i in shop_offer.size():
-			_draw_big_card(f, shop_offer[i], Rect2(200 + i * 300, 170, 260, 200))
+			_draw_big_card(f, shop_offer[i], Rect2(200 + i * 300, 144, 260, 264))
 		return
 	# 이벤트·쉼터: 가운데 상자
 	var box := Rect2(340, 110, 600, 230)
@@ -3425,14 +3437,22 @@ func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 	draw_rect(r, Color(0.99, 0.96, 0.86))
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), strip)
 	draw_rect(r, INK, false, 2.0)
-	draw_string(f, r.position + Vector2(14, 44), c["name"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 22, INK)
+	# 그림: 위쪽 가운데, 1칸 = 화면 2칸
+	var top := 16.0
+	if card_bigs.has(id):
+		var sz: Vector2 = card_bigs[id].get_size() * PX
+		var pr := Rect2((r.position + Vector2((r.size.x - sz.x) / 2.0, 18)).round(), sz)
+		draw_texture_rect(card_bigs[id], pr, false)
+		draw_rect(pr.grow(1), INK, false, 2.0)
+		top = 18.0 + sz.y
+	draw_string(f, r.position + Vector2(14, top + 28), c["name"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 22, INK)
 	var cost := "행동%d 한%d" % [int(c.get("act", 1)), int(c.get("han", 1 if attack else 0))]
 	var sub: String = ("공격 · " + KIND_LABEL.get(c["kind"], "") + " · " + cost) if attack else (("한 풀기 · " + c["method"] + " · 행동1") if c["type"] == "soothe" else (("동료 카드 · " if c["type"] == "ally" else "기술 · ") + cost))
 	if c.has("pat") or c.has("trait"):
 		sub = "귀신 능력 · " + (KIND_LABEL.get(c["kind"], "") + " · " if attack else "") + cost
-	draw_string(f, r.position + Vector2(14, 70), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 14, strip)
-	draw_multiline_string(f, r.position + Vector2(14, 100), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 16, 4, INK)
-	draw_string(f, r.position + Vector2(14, r.size.y - 14), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK2)
+	draw_string(f, r.position + Vector2(14, top + 48), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 14, strip)
+	draw_multiline_string(f, r.position + Vector2(14, top + 72), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 15, 3, INK)
+	draw_string(f, r.position + Vector2(14, r.size.y - 10), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK2)
 
 # ================= 보이게 하기 =================
 func _float(text: String, at: Vector2, col: Color) -> void:
@@ -3968,8 +3988,8 @@ func _paint_one_card(f: Font, i: int) -> void:
 	var art := Rect2(inner.position + Vector2(4, 4), Vector2(inner.size.x - 8, 72 if ftex != null else 84))
 	draw_rect(art, Color(0.2, 0.17, 0.22))
 	if card_icons.has(id):
-		var isz := 76.0
-		draw_texture_rect(card_icons[id], Rect2(art.get_center() - Vector2(isz, isz) / 2.0, Vector2(isz, isz)), false)
+		var isz: Vector2 = card_icons[id].get_size() * PX
+		draw_texture_rect(card_icons[id], Rect2((art.get_center() - isz / 2.0).round(), isz), false)
 	else:
 		draw_string(f, art.position + Vector2(0, 58), String(c["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, art.size.x, 40, frame.lightened(0.2))
 	draw_rect(art, frame.darkened(0.2), false, 2.0)
