@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 귀신 대장간"
+const VERSION := "12-26 귀신 설명"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -2743,7 +2743,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if info_on == "ghost":
-			info_on = ""
+			if sheet_tab.has_point(event.position):
+				sheet_all = not sheet_all
+			else:
+				info_on = ""
 			queue_redraw()
 			return
 		if pile_view != "" or st_view != "":
@@ -2783,6 +2786,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				info_on = ""
 			else:
 				info_on = want
+				sheet_all = false
 				info_idx = wi
 			queue_redraw()
 			return
@@ -5638,30 +5642,38 @@ func _j(word: String, with_end: String, no_end: String) -> String:
 	return word + (with_end if (c - 0xAC00) % 28 > 0 else no_end)
 
 # ================= 귀신 정보 (귀신을 누르면) =================
-# 왼쪽: 공격력·체력·상성·상태, 오른쪽: 쓰는 기술과 특징. [글, 색, 크기, (문양)]
-func _sheet_left() -> Array:
+# 첫 쪽: 꼭 필요한 것만 네 묶음. 둘째 쪽: 쓰는 기술 전부
+var sheet_all := false           # 둘째 쪽을 보는 중
+var sheet_tab := Rect2()         # 쪽 넘기는 단추 자리
+
+# 묶음 [제목, 색, [글, ...]]
+func _sheet_blocks() -> Array:
 	var out := []
-	out.append(["공격력 %d" % HIT_DMG + (" · 나란히 걷기 %d" % MARCH_DMG if g.get("mate", false) else ""), Color(1, 0.6, 0.5), 18])
-	out.append(["체력 %d / %d" % [ceili(ghost_hp), int(g["hp"])], Color(1, 0.8, 0.8), 15])
-	out.append(["한 %d / %d" % [han_gauge, han_max], Color(0.85, 0.7, 1.0), 15])
-	out.append(["한 턴에 %d칸 움직임" % int(g["speed"]) + (" · 이번 턴은 묶임" if rooted else ""), Color(1, 1, 1), 15])
-	for part in [["약점", 1], ["강함", -1]]:
+	var now := []
+	for pn in cur_pattern.split("+"):
+		now.append("%s: %s" % [String(PAT_NAME.get(pn, pn)).trim_suffix("!"), PATTERN_TEXT.get(pn, "")])
+	out.append(["이번 공격", Color(1, 0.55, 0.5), now])
+	var hit := []
+	for part in [["약점", 1, "1.5배"], ["강함", -1, "절반"]]:
 		var ks := []
 		for k in ["원", "근", "진"]:
 			var m: float = g["resist"][k]
 			if (m > 1.0 and part[1] > 0) or (m < 1.0 and part[1] < 0):
 				ks.append(KIND_LABEL[k])
 		if not ks.is_empty():
-			out.append(["%s %s (내 피해 %s)" % [part[0], ", ".join(PackedStringArray(ks)), "1.5배" if part[1] > 0 else "절반"], Color(0.95, 0.9, 0.6) if part[1] > 0 else Color(0.65, 0.75, 0.95), 15])
-	out.append(["맞으면 나한테 %s 쌓임. 기를 모은 공격에 맞으면 %s 터짐" % [_j(g["han"], "이", "가"), _j(EMO_ST[g["han"]], "으로", "로")], EMO_COL[g["han"]], 14])
-	var rs := []
+			hit.append("%s %s 카드는 피해 %s" % [part[0], ", ".join(PackedStringArray(ks)), part[2]])
+	if g["reflect"]:
+		hit.append("원(遠) 카드로 때리면 나도 체력 -%d" % HIT_DMG)
+	out.append(["때릴 때", Color(1, 0.8, 0.45), hit])
+	var by := {}
 	for m in ["달래기", "사연 묻기", "타이르기", "아이템 주기"]:
-		rs.append("%s %s" % [m, known_react(m)])
-	out.append(["한 풀기: " + " · ".join(PackedStringArray(rs)), Color(0.85, 0.8, 1), 14])
-	for k in emo:
-		out.append(["%s %d: 터뜨리면 %s 됨" % [k, _emo(k), _j(EMO_ST[k], "이", "가")], EMO_COL[k], 14])
-	for k in st:
-		out.append(["%s %d: %s" % [k, _st(k), ST_FOE[k]], EMO_COL[k], 14])
+		var k := known_react(m)
+		by[k] = by.get(k, []) + [m]
+	var calm := []
+	for k in ["좋음", "보통", "나쁨", "?"]:
+		if by.has(k):
+			calm.append("%s: %s" % [k if k != "?" else "아직 모름", ", ".join(PackedStringArray(by[k]))])
+	out.append(["한 풀 때", Color(0.8, 0.65, 1.0), calm])
 	return out
 
 func _sheet_right() -> Array:
@@ -5702,29 +5714,68 @@ func _sheet_right() -> Array:
 	return out
 
 func _draw_foe_sheet(f: Font) -> void:
-	var cw := 400.0 if not phone else 520.0
-	var nw := 92.0 if not phone else 116.0  # 기술 이름 자리
-	var cols := [_sheet_left(), _sheet_right()]
-	var tall_ := 0.0
-	for c in cols:
-		var h := 0.0
-		for ln in c:
-			h += f.get_multiline_string_size(ln[0], HORIZONTAL_ALIGNMENT_LEFT, cw - (nw if ln.size() > 3 else 0.0), fs(ln[2])).y + 5
-		tall_ = maxf(tall_, h)
-	var w := cw * 2.0 + 72.0
-	var hh := tall_ + 66.0
-	var r := Rect2(640 - w / 2.0 if phone else 320.0, maxf(6.0, (300.0 if not phone else 240.0) - hh / 2.0), w, hh)
-	draw_rect(r, Color(0.08, 0.08, 0.12, 0.97))
+	var w := 760.0 if not phone else 900.0
+	var x0 := 640 - w / 2.0 if phone else 376.0
+	var tw := 118.0 if not phone else 140.0   # 묶음 제목 자리
+	var big := fs(18)
+	var cw := w - 56.0 - tw
+	# 높이 재기
+	var rows := []
+	if sheet_all:
+		for ln in _sheet_right():
+			var nm: String = ln[3] if ln.size() > 3 else ""
+			rows.append([ln, nm, f.get_multiline_string_size(ln[0], HORIZONTAL_ALIGNMENT_LEFT, cw if nm != "" else w - 48.0, fs(15)).y + 5.0])
+	else:
+		for b in _sheet_blocks():
+			var bh := 12.0
+			for t in b[2]:
+				bh += f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, cw, big).y + 4.0
+			rows.append([b, "", bh])
+	var chips := not sheet_all and not (emo.is_empty() and st.is_empty())
+	var hh := 104.0 + (52.0 if chips else 0.0) + (10.0 if sheet_all else 0.0)
+	for r0 in rows:
+		hh += r0[2] + (0.0 if sheet_all else 8.0)
+	var r := Rect2(x0, maxf(6.0, (290.0 if not phone else 246.0) - hh / 2.0), w, hh)
+	draw_rect(r, Color(0.08, 0.08, 0.12, 0.98))
 	draw_rect(r, EMO_COL[g["han"]], false, 2.0)
-	draw_string(f, r.position + Vector2(24, 34), "【%s】 %s · %s" % [g["grade"], g["name"], g["han"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1))
-	draw_string(f, r.position + Vector2(24, 34), "아무 데나 누르면 닫혀요", HORIZONTAL_ALIGNMENT_RIGHT, w - 48, fs(13), Color(0.65, 0.65, 0.7))
-	for i in 2:
-		var x := r.position.x + 24 + i * (cw + 24)
-		var y := r.position.y + 50
-		for ln in cols[i]:
+	draw_string(f, r.position + Vector2(24, 38), "【%s】 %s" % [g["grade"], g["name"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1))
+	# 오른쪽 위: 쪽 넘기기
+	var tt := "◀ 처음으로" if sheet_all else "쓰는 기술 모두 보기 ▶"
+	var ttw := f.get_string_size(tt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(15)).x + 24
+	sheet_tab = Rect2(r.end.x - ttw - 16, r.position.y + 12, ttw, 34 if not phone else 42)
+	draw_rect(sheet_tab, Color(0.25, 0.22, 0.32))
+	draw_rect(sheet_tab, Color(0.7, 0.65, 0.85), false, 1.0)
+	draw_string(f, sheet_tab.position + Vector2(12, sheet_tab.size.y / 2.0 + fs(15) * 0.36), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(15), Color(1, 1, 1))
+	# 숫자 한 줄
+	var sx := r.position.x + 24
+	for part in [["%s 귀신" % g["han"], EMO_COL[g["han"]]], ["공격력 %d" % HIT_DMG, Color(1, 0.6, 0.5)], ["체력 %d/%d" % [ceili(ghost_hp), int(g["hp"])], Color(1, 0.8, 0.8)], ["한 %d/%d" % [han_gauge, han_max], Color(0.85, 0.7, 1.0)], ["묶임" if rooted else "%d칸 이동" % int(g["speed"]), Color(0.85, 0.85, 0.9)]]:
+		draw_string(f, Vector2(sx, r.position.y + 78), part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big, part[1])
+		sx += f.get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x + 26
+	var y := r.position.y + 98
+	for r0 in rows:
+		var ln: Array = r0[0]
+		if sheet_all:
 			var nx := 0.0
-			if ln.size() > 3:
-				nx = nw
-				draw_string(f, Vector2(x, y + fs(ln[2])), ln[3], HORIZONTAL_ALIGNMENT_LEFT, -1, fs(ln[2]), ln[4])
-			y = _wrap(f, x + nx, y, cw - nx, ln[0], fs(ln[2]), ln[1]) + 1
-	draw_rect(Rect2(r.position.x + 24 + cw + 11, r.position.y + 54, 2, hh - 70), Color(1, 1, 1, 0.12))
+			if r0[1] != "":
+				nx = tw
+				draw_string(f, Vector2(r.position.x + 24, y + fs(15)), r0[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs(15), ln[4])
+			_wrap(f, r.position.x + 24 + nx, y, cw if nx > 0.0 else w - 48.0, ln[0], fs(15), ln[1])
+			y += r0[2]
+			continue
+		draw_rect(Rect2(r.position.x + 12, y, w - 24, r0[2]), Color(1, 1, 1, 0.05))
+		draw_rect(Rect2(r.position.x + 12, y, 5, r0[2]), ln[1])
+		draw_string(f, Vector2(r.position.x + 28, y + 6 + big), ln[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big, ln[1])
+		var ty := y + 6
+		for t in ln[2]:
+			ty = _wrap(f, r.position.x + 28 + tw, ty, cw, t, big, Color(1, 1, 1))
+		y += r0[2] + 8
+	if chips:   # 걸린 감정·상태: 문양과 이름, 숫자만
+		var cx := r.position.x + 24
+		for part in [emo, st]:
+			for k in part:
+				if int(part[k]) <= 0:
+					continue
+				_draw_emblem(k, Vector2(cx + 18, y + 20))
+				var ct := "%s %d" % [k, int(part[k])]
+				draw_string(f, Vector2(cx + 42, y + 20 + big * 0.36), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, big, EMO_COL[k])
+				cx += 42 + f.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x + 20
