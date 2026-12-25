@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-25 덱 카드 모양"
+const VERSION := "12-25 덱 눌러서 넣기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -357,6 +357,9 @@ var card_icons := {}              # 손패용 작은 그림 51×36칸 (res://art
 var card_bigs := {}               # 큰 카드용 그림 76×52칸 (res://art/cards/<id>_big.png)
 
 func _ready() -> void:
+	# 본문 글꼴에 없는 한자와 기호 (웹에는 대신 쓸 글꼴이 없어서 네모로 깨짐)
+	var kf: Font = KFONT
+	kf.fallbacks = [load("res://HanjaFont.otf")]
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # 픽셀 그림이 번지지 않게
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR   # 바닥 그림을 이음매 없이 이어 붙이기
 	if ResourceLoader.exists("res://art/player.png"):
@@ -408,7 +411,6 @@ func _ready() -> void:
 var phone := false
 var ox := 0.0                     # 1280 바깥으로 남는 왼쪽·오른쪽 폭
 var tall := false                 # 폰을 세워 들고 있음
-var deck_page := 0
 
 func _check_phone() -> bool:
 	if "phone" in OS.get_cmdline_user_args():
@@ -672,59 +674,141 @@ func deck_total() -> int:
 	return t
 
 # ================= 덱 고르기 화면 =================
-# 가진 카드만, 싸울 때 카드 모양으로 6장씩. 위 단추로 공격(기술도 함께)과 한 풀기를 나눔
-const DECK_PER := 6
+# 왼쪽: 가진 카드(누르면 덱에 넣기), 오른쪽: 내 덱(누르면 빼기). 휠이나 손가락으로 위아래로 넘김
+const DECK_COLS := 3
+const DECK_STEP := Vector2(186, 214)
 var deck_soothe := false
+var deck_scroll := [0.0, 0.0]
+var deck_views: Array = []
+var deck_press := Vector2(-1, -1)
+var deck_drag := false
+var deck_note := ""
+
 func _show_deck_screen() -> void:
 	mode = "deck"
 	_clear_ui()
-	var pages := _deck_pages()
-	deck_page = clampi(deck_page, 0, pages - 1)
 	for side in 2:
 		var on := deck_soothe == (side == 1)
-		var tb := _btn("한 풀기 카드" if side == 1 else "공격 카드", Vector2(60 + side * 190, 106), Vector2(180, 52), _deck_tab.bind(side == 1))
+		var tb := _btn("한 풀기 카드" if side == 1 else "공격 카드", Vector2(56 + side * 180, 102), Vector2(172, 50), _deck_tab.bind(side == 1))
 		if on:
 			tb.add_theme_stylebox_override("normal", _plank_box(Color(1.35, 0.92, 0.8)))
 			tb.add_theme_stylebox_override("hover", _plank_box(Color(1.35, 0.92, 0.8)))
-	var list := _deck_shown()
-	for i in list.size():
-		var id: String = list[i]
-		var x := _deck_x(i)
-		var cnt: int = deck_counts.get(id, 0)
-		var minus := _btn("-", Vector2(x - 12, 506), Vector2(60, 60), _change_count.bind(id, -1), cnt <= 0)
-		var plus := _btn("+", Vector2(x + 88, 506), Vector2(60, 60), _change_count.bind(id, 1), cnt >= mini(COPY_MAX, int(owned.get(id, 0))) or deck_total() >= deck_max)
-		for pb in [minus, plus]:
-			pb.add_theme_font_size_override("font_size", 30)
-	if pages > 1:
-		_btn("◀ 앞", Vector2(560, 616), Vector2(130, 56), _deck_flip.bind(-1), deck_page <= 0)
-		_btn("뒤 ▶", Vector2(700, 616), Vector2(130, 56), _deck_flip.bind(1), deck_page >= pages - 1)
+	deck_views.clear()
+	for side in 2:
+		var v := Control.new()
+		v.position = Vector2(46 + side * 602, 158)
+		v.size = Vector2(586, 450)
+		v.clip_contents = true
+		v.draw.connect(_deck_paint.bind(v, side))
+		v.gui_input.connect(_deck_input.bind(side))
+		ui.add_child(v)
+		deck_views.append(v)
+		_deck_move(side, 0.0)
 	_btn("싸우러 가기", Vector2(960, 616), Vector2(260, 56), _start_battle, deck_total() == 0)
 	queue_redraw()
 
 func _deck_tab(soothe: bool) -> void:
 	deck_soothe = soothe
-	deck_page = 0
-	_show_deck_screen()
-
-func _deck_flip(d: int) -> void:
-	deck_page += d
+	deck_scroll[0] = 0.0
 	_show_deck_screen()
 
 # 가진 카드 목록
 func _deck_list() -> Array:
 	return (CARD_ORDER + GHOST_CARD_ORDER).filter(func(k): return int(owned.get(k, 0)) > 0)
 
-func _deck_side() -> Array:
+func _deck_cards(side: int) -> Array:
+	if side == 1:
+		return _deck_list().filter(func(k): return int(deck_counts.get(k, 0)) > 0)
 	return _deck_list().filter(func(k): return (CARDS[k]["type"] == "soothe") == deck_soothe)
 
-func _deck_pages() -> int:
-	return maxi(1, ceili(_deck_side().size() / float(DECK_PER)))
+func _deck_far(side: int) -> float:
+	var rows := ceili(_deck_cards(side).size() / float(DECK_COLS))
+	return maxf(0.0, 16.0 + rows * DECK_STEP.y - 450.0)
 
-func _deck_shown() -> Array:
-	return _deck_side().slice(deck_page * DECK_PER, (deck_page + 1) * DECK_PER)
+func _deck_move(side: int, d: float) -> void:
+	deck_scroll[side] = clampf(deck_scroll[side] + d, 0.0, _deck_far(side))
+	deck_views[side].queue_redraw()
 
-func _deck_x(i: int) -> float:
-	return 84.0 + i * 195.0
+func _deck_card_rect(side: int, i: int) -> Rect2:
+	return Rect2(Vector2(20 + (i % DECK_COLS) * DECK_STEP.x, 16 + floori(i / float(DECK_COLS)) * DECK_STEP.y - roundf(deck_scroll[side])), CARD_SZ)
+
+func _deck_at(side: int, at: Vector2) -> String:
+	var list := _deck_cards(side)
+	for i in list.size():
+		if _deck_card_rect(side, i).has_point(at):
+			return list[i]
+	return ""
+
+func _deck_input(e: InputEvent, side: int) -> void:
+	if e is InputEventMouseButton:
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			if e.pressed:
+				_deck_move(side, 72.0 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -72.0)
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				deck_press = e.position
+				deck_drag = false
+			else:
+				if deck_press.x >= 0 and not deck_drag:
+					_deck_tap(side, _deck_at(side, e.position))
+				deck_press = Vector2(-1, -1)
+	elif e is InputEventMouseMotion:
+		if deck_press.x >= 0:
+			if absf(e.position.y - deck_press.y) > 14.0:
+				deck_drag = true
+			if deck_drag:
+				_deck_move(side, -e.relative.y)
+		else:
+			_deck_tell(_deck_at(side, e.position))
+
+func _deck_tell(id: String) -> void:
+	if id == "":
+		return
+	var t := "%s: %s" % [CARDS[id]["name"], CARDS[id]["desc"]]
+	if t != deck_note:
+		deck_note = t
+		queue_redraw()
+
+func _deck_tap(side: int, id: String) -> void:
+	if id == "":
+		return
+	_deck_tell(id)
+	var cnt := int(deck_counts.get(id, 0))
+	if side == 1:
+		_change_count(id, -1)
+	elif cnt >= int(owned.get(id, 0)):
+		deck_note = "%s: 가진 카드를 모두 넣었어요" % CARDS[id]["name"]
+	elif cnt >= COPY_MAX:
+		deck_note = "같은 카드는 %d장까지만 넣을 수 있어요" % COPY_MAX
+	elif deck_total() >= deck_max:
+		deck_note = "덱이 꽉 찼어요. 오른쪽에서 카드를 눌러 먼저 빼 주세요"
+	else:
+		_change_count(id, 1)
+	queue_redraw()
+
+func _deck_paint(v: Control, side: int) -> void:
+	var f := KFONT
+	var list := _deck_cards(side)
+	if list.is_empty():
+		v.draw_string(f, Vector2(20, 60), "왼쪽 카드를 눌러 넣어요" if side == 1 else "가진 카드가 없어요", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, INK2)
+	for i in list.size():
+		var r := _deck_card_rect(side, i)
+		if r.end.y < -20 or r.position.y > 470:
+			continue
+		var id: String = list[i]
+		var cnt := int(deck_counts.get(id, 0))
+		var n := cnt if side == 1 else int(owned[id]) - cnt
+		_paint_card(f, id, r, false, n <= 0, v)
+		# 오른쪽 위: 덱에 든 장수 / 아직 남은 장수
+		var c := Vector2(r.end.x - 4, r.position.y + 4)
+		v.draw_circle(c, 17, INK)
+		v.draw_circle(c, 15, Color(0.99, 0.95, 0.82) if n > 0 else Color(0.6, 0.56, 0.5))
+		v.draw_string(f, c + Vector2(-17, 7), "×%d" % n, HORIZONTAL_ALIGNMENT_CENTER, 34, 18, INK)
+	var far := _deck_far(side)
+	if far > 0.0:   # 넘길 것이 더 있으면 옆에 막대
+		var h := 450.0 * 450.0 / (450.0 + far)
+		v.draw_rect(Rect2(578, 0, 6, 450), Color(INK2, 0.2))
+		v.draw_rect(Rect2(578, (450.0 - h) * deck_scroll[side] / far, 6, h), Color(INK2, 0.8))
 
 func _change_count(id: String, d: int) -> void:
 	deck_counts[id] = clampi(int(deck_counts.get(id, 0)) + d, 0, mini(COPY_MAX, int(owned.get(id, 0))))
@@ -2947,18 +3031,12 @@ func _next_names() -> String:
 func _draw_deck_screen(f: Font) -> void:
 	_draw_scroll()
 	draw_string(f, Vector2(60, 66), "덱 짜기 — 다음 귀신: " + _next_names(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
-	draw_string(f, Vector2(60, 92), "카드 %d / %d장 (한 종류 최대 %d장)" % [deck_total(), deck_max, COPY_MAX], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
-	var list := _deck_shown()
-	for i in list.size():
-		var id: String = list[i]
-		var x := _deck_x(i)
-		_paint_card(f, id, Rect2(Vector2(x, 188), CARD_SZ))
-		draw_multiline_string(f, Vector2(x - 20, 412), CARDS[id]["desc"], HORIZONTAL_ALIGNMENT_CENTER, CARD_SZ.x + 40, 15 if not phone else 18, 4, INK)
-		_txt(f, Vector2(x + 48, 544), "%d/%d" % [int(deck_counts.get(id, 0)), int(owned[id])], 22, INK, 40, HORIZONTAL_ALIGNMENT_CENTER)
-	if list.is_empty():
-		_txt(f, Vector2(60, 300), "가진 카드가 없어요", 22, INK2)
-	if message != "":
-		draw_string(f, Vector2(60, 650), message, HORIZONTAL_ALIGNMENT_LEFT, 480 if _deck_pages() > 1 else 880, fs(16), INK_RED)
+	draw_string(f, Vector2(60, 92), "눌러서 넣고 빼요. 위아래로 넘겨서 더 볼 수 있어요", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
+	draw_string(f, Vector2(666, 138), "내 덱 %d / %d장" % [deck_total(), deck_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK_RED if deck_total() >= deck_max else INK)
+	draw_rect(Rect2(638, 108, 2, 500), Color(INK2, 0.5))
+	var note := deck_note if deck_note != "" else message
+	if note != "":
+		_wrap(f, 60, 616, 880, note, fs(17), INK_RED)
 
 
 # ================= 지도 =================
@@ -4158,7 +4236,7 @@ func _paint_one_card(f: Font, i: int) -> void:
 	_paint_card(f, hand[i], card_rect(i), aim == i, game_over or not can_afford(hand[i]))
 
 # 카드 한 장 (싸움의 손패와 덱 짜기에서 같이 씀)
-func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false) -> void:
+func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false, ci: CanvasItem = self) -> void:
 	var c: Dictionary = CARDS[id]
 	var attack: bool = c["type"] == "attack"
 	var frame := Color(0.95, 0.55, 0.2) if attack else (Color(0.45, 0.75, 1.0) if c["type"] == "skill" else Color(0.6, 0.45, 0.95))
@@ -4167,24 +4245,24 @@ func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false) -
 	var ftex: Texture2D = card_frames.get(c["type"], null)
 	var inner := r.grow(-5)
 	if ftex != null:
-		draw_rect(r.grow(-6), Color(0.96, 0.91, 0.77))
+		ci.draw_rect(r.grow(-6), Color(0.96, 0.91, 0.77))
 		inner = r.grow(-13)
 	else:
-		draw_rect(r, frame.darkened(0.35))
-		draw_rect(inner, Color(0.96, 0.91, 0.77))
+		ci.draw_rect(r, frame.darkened(0.35))
+		ci.draw_rect(inner, Color(0.96, 0.91, 0.77))
 	# 그림 칸
 	var art := Rect2(inner.position + Vector2(4, 4), Vector2(inner.size.x - 8, 72 if ftex != null else 84))
-	draw_rect(art, Color(0.2, 0.17, 0.22))
+	ci.draw_rect(art, Color(0.2, 0.17, 0.22))
 	if card_icons.has(id):
 		var isz: Vector2 = card_icons[id].get_size() * PX
-		draw_texture_rect(card_icons[id], Rect2((art.get_center() - isz / 2.0).round(), isz), false)
+		ci.draw_texture_rect(card_icons[id], Rect2((art.get_center() - isz / 2.0).round(), isz), false)
 	else:
-		draw_string(f, art.position + Vector2(0, 58), String(c["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, art.size.x, 40, frame.lightened(0.2))
-	draw_rect(art, frame.darkened(0.2), false, 2.0)
+		ci.draw_string(f, art.position + Vector2(0, 58), String(c["name"]).left(1), HORIZONTAL_ALIGNMENT_CENTER, art.size.x, 40, frame.lightened(0.2))
+	ci.draw_rect(art, frame.darkened(0.2), false, 2.0)
 	# 이름 띠
 	var nb := Rect2(inner.position.x, art.end.y + 4, inner.size.x, 22)
-	draw_rect(nb, frame)
-	draw_string(f, nb.position + Vector2(0, 17), c["name"], HORIZONTAL_ALIGNMENT_CENTER, nb.size.x, (18 if String(c["name"]).length() <= 5 else (15 if String(c["name"]).length() <= 6 else 13)) if phone else (15 if String(c["name"]).length() <= 6 else 13), ink)
+	ci.draw_rect(nb, frame)
+	ci.draw_string(f, nb.position + Vector2(0, 17), c["name"], HORIZONTAL_ALIGNMENT_CENTER, nb.size.x, (18 if String(c["name"]).length() <= 5 else (15 if String(c["name"]).length() <= 6 else 13)) if phone else (15 if String(c["name"]).length() <= 6 else 13), ink)
 	# 속성 / 종류 표
 	var tag := ""
 	var tag_col := Color(0.85, 0.8, 0.7)
@@ -4201,36 +4279,36 @@ func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false) -
 		tag_col = {"쌓기": Color(0.98, 0.8, 0.45), "터뜨리기": Color(1.0, 0.58, 0.4), "특수": Color(0.5, 0.92, 0.82)}[tag]
 	var tw := f.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12
 	var tr := Rect2(nb.get_center().x - tw / 2.0, nb.end.y + 3, tw, 17)
-	draw_rect(tr, tag_col)
-	draw_rect(tr, ink, false, 1.0)
-	draw_string(f, tr.position + Vector2(6, 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
+	ci.draw_rect(tr, tag_col)
+	ci.draw_rect(tr, ink, false, 1.0)
+	ci.draw_string(f, tr.position + Vector2(6, 13), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
 	# 설명
-	draw_multiline_string(f, Vector2(inner.position.x + 8, tr.end.y + 14), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 14, 12, 3 if ftex == null else 2, Color(0.28, 0.22, 0.2))
+	ci.draw_multiline_string(f, Vector2(inner.position.x + 8, tr.end.y + 14), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 14, 12, 3 if ftex == null else 2, Color(0.28, 0.22, 0.2))
 	if ftex != null:
-		draw_texture_rect(ftex, r, false)
+		ci.draw_texture_rect(ftex, r, false)
 	# 왼쪽 위 비용 (초록 = 행동, 보라 = 한)
 	var act_cost := int(c.get("act", 1))
 	var han_cost := 1 if (attack or (boost and c["type"] == "soothe")) else 0
 	if c.has("han"):
 		han_cost = int(c["han"])
 	var cc := r.position + Vector2(4, 4)
-	draw_circle(cc, 15, ink)
-	draw_circle(cc, 13, Color(0.35, 0.85, 0.45))
-	draw_string(f, cc + Vector2(-13, 7), str(act_cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, ink)
+	ci.draw_circle(cc, 15, ink)
+	ci.draw_circle(cc, 13, Color(0.35, 0.85, 0.45))
+	ci.draw_string(f, cc + Vector2(-13, 7), str(act_cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, ink)
 	if han_cost > 0:
 		var hc := cc + Vector2(0, 30)
-		draw_circle(hc, 15, ink)
-		draw_circle(hc, 13, Color(0.72, 0.48, 1.0))
-		draw_string(f, hc + Vector2(-13, 7), str(han_cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color(1, 1, 1))
+		ci.draw_circle(hc, 15, ink)
+		ci.draw_circle(hc, 13, Color(0.72, 0.48, 1.0))
+		ci.draw_string(f, hc + Vector2(-13, 7), str(han_cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color(1, 1, 1))
 	if c.has("mind"):   # 청록 = 넋
 		var hm := cc + Vector2(0, 30)
-		draw_circle(hm, 15, ink)
-		draw_circle(hm, 13, Color(0.45, 0.92, 0.82))
-		draw_string(f, hm + Vector2(-13, 7), str(int(c["mind"])), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, ink)
+		ci.draw_circle(hm, 15, ink)
+		ci.draw_circle(hm, 13, Color(0.45, 0.92, 0.82))
+		ci.draw_string(f, hm + Vector2(-13, 7), str(int(c["mind"])), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, ink)
 	if picked:
-		draw_rect(r, Color(1, 0.8, 0.1), false, 4.0)
+		ci.draw_rect(r, Color(1, 0.8, 0.1), false, 4.0)
 	if dim:
-		draw_rect(r, Color(0, 0, 0, 0.5))
+		ci.draw_rect(r, Color(0, 0, 0, 0.5))
 
 
 # 귀신이나 잡귀를 눌렀을 때 옆에 뜨는 작은 정보 창
