@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 폰도 새 모습"
+const VERSION := "12-26 아이템 카드"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -2614,8 +2614,8 @@ func _build_battle_ui() -> void:
 	_btn(("뽑을\n덱\n%d" if not phone else "덱\n%d") % draw_pile.size(), Vector2(308, 618), Vector2(64, 92), _on_pile.bind("draw"))
 	_btn("버린\n카드\n%d" % discard.size(), Vector2(958, 618), Vector2(64, 92), _on_pile.bind("discard"))
 	_btn("턴 끝", Vector2(1030, by), Vector2(bw * 2 + 10, bh), _on_end_turn, game_over)
-	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(tx, 636 if not phone else 592), Vector2(tw, 34 if not phone else 56), _on_pick,
-		game_over or items.size() < 2)
+	_btn("아이템: " + (current_item() if current_item() != "" else "없음"), Vector2(tx, 636 if not phone else 592), Vector2(tw, 34 if not phone else 56), _on_pile.bind("item"),
+		game_over)
 	if game_over and not winning:
 		var gy := 676.0 if not phone else 530.0
 		_btn("전투 기록", Vector2(1030, gy), Vector2(bw, 36 if not phone else 54), _show_records)
@@ -2652,6 +2652,17 @@ func _on_pile(which: String) -> void:
 func _draw_pile_view(f: Font) -> void:
 	if pile_view == "":
 		return
+	if pile_view == "item":
+		var ir := _pile_rect(_item_cells().size())
+		_draw_panel(ir.grow(8))
+		draw_string(f, ir.position + Vector2(20, 32), "아이템 %d개 (제물상에 올릴 것 고르기)" % items.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(20))
+		draw_string(f, ir.position + Vector2(20, 32), "밖을 누르면 닫혀요", HORIZONTAL_ALIGNMENT_RIGHT, ir.size.x - 40, fs(13), Color(0.65, 0.65, 0.7))
+		if items.is_empty():
+			draw_string(f, ir.position + Vector2(20, 100), "아이템이 없어요. 싸움판에서 주울 수 있어요", HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), Color(0.7, 0.7, 0.75))
+		for c in _item_cells():
+			_paint_item(f, c[0], c[2], c[0] == current_item())
+			_count_badge(self, f, c[2], int(c[1]))
+		return
 	var src: Array = draw_pile if pile_view == "draw" else discard
 	var cnt := {}
 	for id in src:
@@ -2660,8 +2671,7 @@ func _draw_pile_view(f: Font) -> void:
 	ids.sort_custom(func(a, b): return CARDS[a]["name"] < CARDS[b]["name"])
 	var cols := maxi(5, ceili(ids.size() / 2.0))
 	var w := 860.0
-	var h := 62.0 + (2 if ids.size() > cols else 1) * (CARD_SZ.y + 14.0)
-	var r := Rect2(640 - w / 2.0 if phone else 330.0, maxf(12.0, 262.0 - h / 2.0), w, h)
+	var r := _pile_rect(ids.size())
 	_draw_panel(r.grow(8))
 	var title := ("뽑을 덱 %d장 (순서는 비밀)" if pile_view == "draw" else "버린 카드 %d장") % src.size()
 	draw_string(f, r.position + Vector2(20, 32), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(20))
@@ -2744,11 +2754,49 @@ func _on_end_turn() -> void:
 		_draw_cards(DRAW_PER_TURN)
 	_build_battle_ui()
 
-func _on_pick() -> void:
-	if not items.is_empty():
-		item_pick = (item_pick + 1) % items.size()
-		message = "제물상에 올릴 아이템: " + current_item()
-	_build_battle_ui()
+# 펼친 아이템 카드 자리: [이름, 개수, 자리]
+func _item_cells() -> Array:
+	var cnt := {}
+	for it in items:
+		cnt[it] = int(cnt.get(it, 0)) + 1
+	var r := _pile_rect(cnt.size())
+	var out := []
+	for k in cnt:
+		var i := out.size()
+		out.append([k, cnt[k], Rect2(r.position + Vector2(32 + (i % 5) * (CARD_SZ.x + 28.0), 58 + floori(i / 5.0) * (CARD_SZ.y + 12.0)), CARD_SZ)])
+	return out
+
+func _pile_rect(kinds: int) -> Rect2:
+	var cols := maxi(5, ceili(kinds / 2.0))
+	var w := 860.0
+	var h := 62.0 + (2 if kinds > cols else 1) * (CARD_SZ.y + 14.0)
+	return Rect2(640 - w / 2.0 if phone else 330.0, maxf(12.0, 262.0 - h / 2.0), w, h)
+
+func _pick_item(at: Vector2) -> void:
+	for c in _item_cells():
+		if (c[2] as Rect2).has_point(at):
+			item_pick = items.find(c[0])
+			message = "제물상에 올릴 아이템: " + current_item()
+			_build_battle_ui()
+			return
+
+func _paint_item(f: Font, k: String, r: Rect2, picked: bool) -> void:
+	var col := Color(0.6, 0.45, 0.95)
+	draw_rect(r.grow(-6), Color(0.96, 0.91, 0.77))
+	var inner := r.grow(-13)
+	var art := Rect2(inner.position + Vector2(4, 4), Vector2(inner.size.x - 8, 98))
+	draw_rect(art, Color(0.2, 0.17, 0.22))
+	_draw_dot("item_" + String(THING_ART.get(k, "")), art.get_center())
+	draw_rect(art, col.darkened(0.2), false, 2.0)
+	var nb := Rect2(inner.position.x, art.end.y + 4, inner.size.x, 24)
+	draw_rect(nb, col)
+	draw_string(f, nb.position + Vector2(0, 18), k, HORIZONTAL_ALIGNMENT_CENTER, nb.size.x, 15 if not phone else 18, INK)
+	draw_string(f, Vector2(inner.position.x, nb.end.y + (22 if not phone else 23)), "올릴 것" if picked else "누르면 고름", HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, 14 if not phone else 17, INK_RED if picked else INK2)
+	var ftex: Texture2D = card_frames.get("soothe", null)
+	if ftex != null:
+		draw_texture_rect(ftex, r, false)
+	if picked:
+		draw_rect(r.grow(2), Color(1.0, 0.82, 0.25), false, 4.0)
 
 func _on_boost() -> void:
 	boost = not boost and han_tokens >= 1
@@ -2781,6 +2829,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 			return
 		if pile_view != "" or st_view != "":
+			if pile_view == "item":
+				_pick_item(event.position)
 			pile_view = ""
 			st_view = ""
 			queue_redraw()
@@ -5523,6 +5573,13 @@ func _st_icon(k: String) -> Texture2D:
 
 # 설명 창이 떠 있으면 뒤에 숨은 단추 대신 창이 눌리게
 func _sheet_click() -> bool:
+	if pile_view != "" or st_view != "":
+		if pile_view == "item":
+			_pick_item(get_local_mouse_position())
+		pile_view = ""
+		st_view = ""
+		queue_redraw()
+		return true
 	if info_on != "ghost":
 		return false
 	if sheet_tab.has_point(get_local_mouse_position()):
