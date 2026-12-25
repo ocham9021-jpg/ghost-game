@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-25 내 피해 더 낮춤"
+const VERSION := "12-26 저장과 큰 구름"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -416,7 +416,8 @@ func _ready() -> void:
 		_fit.call_deferred()
 	_load_runs()
 	run = {"date": Time.get_datetime_string_from_system(false, true), "result": "", "battles": [], "card_use": {}}
-	_make_map()
+	if not _load_game():
+		_make_map()
 	_show_map()
 
 # ================= 폰 가로 화면 =================
@@ -457,7 +458,56 @@ func _can_go_wide() -> bool:
 	return phone and OS.has_feature("web") and bool(JavaScriptBridge.eval("!!document.fullscreenEnabled", true))
 
 func _restart() -> void:
+	_clear_game()
 	get_tree().reload_current_scene()
+
+# ================= 이어 하기 (지도에 있을 때마다 저장) =================
+const GAME_PATH := "user://game.save"
+const GAME_VARS := ["deck_counts", "owned", "deck_max", "map_nodes", "map_path", "cur_floor", "cur_node", "turn", "player_hp", "action_max",
+	"relics", "first_turn_han_mod", "luck_objects", "materials", "empty_jars", "shards", "jars", "run"]
+var new_ask := false             # 「처음부터」를 한 번 누름
+
+func _save_game() -> void:
+	var d := {}
+	for k in GAME_VARS:
+		d[k] = get(k)
+	var fa := FileAccess.open(GAME_PATH, FileAccess.WRITE)
+	if fa != null:
+		fa.store_string(var_to_str(d))
+
+func _clear_game() -> void:
+	if FileAccess.file_exists(GAME_PATH):
+		DirAccess.remove_absolute(GAME_PATH)
+
+func _load_game() -> bool:
+	if not FileAccess.file_exists(GAME_PATH):
+		return false
+	var d = str_to_var(FileAccess.get_file_as_string(GAME_PATH))
+	if not (d is Dictionary) or not (d.get("map_nodes") is Array) or d["map_nodes"].size() != FLOORS:
+		return false
+	for k in GAME_VARS:
+		# 업데이트로 새로 생긴 값은 처음 값 그대로 둠
+		if d.has(k) and typeof(d[k]) == typeof(get(k)):
+			set(k, d[k])
+	# 업데이트로 없어진 카드는 뺌
+	for dk in [owned, deck_counts]:
+		for id in dk.keys():
+			if not (CARDS.has(id) and not OLD_CARDS.has(id)):
+				dk.erase(id)
+	# 지난 판 기록에 있는 이번 판을 지금 것으로 바꿈
+	for i in range(runs.size() - 1, -1, -1):
+		if runs[i].get("date", "") == run.get("date", "-") and runs[i].get("result", "") == "":
+			runs.remove_at(i)
+	if not run["battles"].is_empty():
+		runs.append(run)
+	return true
+
+func _ask_new() -> void:
+	if new_ask:
+		_restart()
+		return
+	new_ask = true
+	_show_map()
 
 # 폰에서 싸울 때 왼쪽·오른쪽 정보 (큰 글씨)
 func _draw_phone_battle(f: Font, sel: int, aim_id: String) -> void:
@@ -656,7 +706,9 @@ func _draw_rod(y: float) -> void:
 
 # 종이에 스민 큰 먹그림 풍경: 먼 산줄기, 구름, 앞쪽 강과 마을과 소나무
 func _draw_land() -> void:
-	for part in [["land_far", Vector2(24, 32), 0.3], ["cloud_big", Vector2(832, 44), 0.45], ["land_near", Vector2(24, 32), 0.42]]:
+	# 큰 구름은 산등성이 아래가 잘려 있어서 산 뒤에 있는 것처럼 보임. 폰은 아직 예전 구름
+	var cl := ["cloud_back", Vector2(24, 32), 0.32] if not phone else ["cloud_big", Vector2(832, 44), 0.45]
+	for part in [cl, ["land_far", Vector2(24, 32), 0.3], ["land_near", Vector2(24, 32), 0.42]]:
 		var t := _mtex(part[0])
 		if t != null:
 			draw_texture_rect(t, Rect2(part[1], t.get_size() * PX), false, Color(1, 1, 1, part[2]))
@@ -2668,8 +2720,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouse:
 		event = make_input_local(event)
-	if event is InputEventKey and event.pressed and event.keycode == KEY_R:
-		get_tree().reload_current_scene()
+	if event is InputEventKey and event.pressed and event.keycode == KEY_R and game_over:
+		_restart()
 		return
 	if mode != "battle" or game_over:
 		return
@@ -3246,8 +3298,11 @@ func available(fl: int, i: int) -> bool:
 	return i in map_nodes[cur_floor][cur_node]["links"]
 
 func _show_map() -> void:
+	if mode != "map":
+		new_ask = false
 	mode = "map"
 	aim = -1
+	_save_game()
 	_clear_ui()
 	for fl in FLOORS:
 		for i in map_nodes[fl].size():
@@ -3255,6 +3310,8 @@ func _show_map() -> void:
 				_ghost_btn(Rect2(node_pos(fl, i) - Vector2(36, 36), Vector2(130, 72)), _enter_node.bind(fl, i))
 	_ghost_btn(Rect2(1100, 44, 112, 104), _show_bag)
 	_btn("전투 기록", Vector2(1086, 160), Vector2(140, 42), _show_records)
+	if cur_floor >= 0:
+		_btn("정말요?" if new_ask else "처음부터", Vector2(1086, 260 if _can_go_wide() else 210), Vector2(140, 42), _ask_new)
 	if _can_go_wide():
 		_btn("화면 크게", Vector2(1086, 210), Vector2(140, 42), _go_wide)
 	queue_redraw()
@@ -4063,6 +4120,7 @@ func _record_battle(how: String) -> void:
 func _finish_run(result: String) -> void:
 	if run.get("result", "") != "":
 		return
+	_clear_game()
 	run["result"] = result
 	run["deck"] = deck_counts.duplicate()
 	run["luck"] = luck_objects.duplicate()
