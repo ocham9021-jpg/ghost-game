@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 카드 자세히 2"
+const VERSION := "12-26 카드 설명 나누기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -533,13 +533,14 @@ func _draw_phone_battle(f: Font, sel: int, aim_id: String) -> void:
 		draw_rect(r, Color(0.95, 0.89, 0.73))
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), _card_type_color(c))
 		var yy := 192.0
-		_scene(self, f, aim_id, Rect2(r.position.x + 12, yy, r.size.x - 24, 122))
-		yy += 124
 		yy = _wrap(f, r.position.x + 14, yy, r.size.x - 28, c["name"], 26, INK)
 		yy = _wrap(f, r.position.x + 14, yy, r.size.x - 28, c["desc"], 21, INK)
 		if c["type"] in ["attack", "soothe"] and predict_text(aim_id) != "":
 			yy = _wrap(f, r.position.x + 14, yy + 2, r.size.x - 28, predict_text(aim_id), 19, _card_type_color(c))
-		_wrap(f, r.position.x + 14, yy + 2, r.size.x - 28, "카드를 한 번 더 누르면 써요" if c.get("instant", false) else "색칠된 칸을 눌러요", 19, INK_RED)
+		if note_scene != aim_id:
+			_wrap(f, r.position.x + 14, yy + 2, r.size.x - 28, "카드를 한 번 더 누르면 써요" if c.get("instant", false) else "색칠된 칸을 눌러요", 19, INK_RED)
+		if note_scene == aim_id:
+			_scene(self, f, aim_id, Rect2(r.position.x + 10, r.end.y - 128, r.size.x - 20, 120), cv_t0)
 	else:
 		var nr := Rect2(6 - ox, 174, 310 + ox, 348)
 		draw_rect(nr, INK2)
@@ -651,8 +652,12 @@ func _draw_talk(f: Font) -> void:
 		var id: String = hand[aim]
 		y = _wrap(f, x, NOTE_R.position.y + 10, w, CARDS[id]["name"], 19, INK_RED)
 		y = _wrap(f, x, y - 4, w, CARDS[id]["desc"], 15, INK)
-		_scene(self, f, id, Rect2(NOTE_R.position.x + 10, NOTE_R.end.y - 146, NOTE_R.size.x - 20, 112))
-		_wrap(f, x, NOTE_R.end.y - 34, w, "색칠된 칸을 클릭하면 써요", 14, INK_RED)
+		if CARDS[id]["type"] in ["attack", "soothe"] and predict_text(id) != "":
+			y = _wrap(f, x, y - 2, w, predict_text(id), 14, _card_type_color(CARDS[id]))
+		if note_scene != id:
+			_wrap(f, x, y - 2, w, "카드를 한 번 더 누르면 써요" if CARDS[id].get("instant", false) else "색칠된 칸을 클릭하면 써요", 14, INK_RED)
+		if note_scene == id:
+			_scene(self, f, id, Rect2(NOTE_R.position.x + 10, NOTE_R.end.y - 122, NOTE_R.size.x - 20, 112), cv_t0)
 		return
 	if log_open:
 		draw_string(f, Vector2(x, y), "지나간 일", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK_RED)
@@ -1363,7 +1368,6 @@ func _draw_reward(f: Font) -> void:
 	draw_string(f, Vector2(76, 108), "「%s」의 카드 중 1장" % reward_from + (", 아니면 귀신을 항아리에 봉인" if empty_jars > 0 else ". 빈 항아리가 있으면 귀신을 봉인할 수도 있어요"), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), INK2)
 	for i in reward_opts.size():
 		_draw_big_card(f, reward_opts[i], Rect2(_reward_x(i), 140, 260, 266))
-		_scene(self, f, reward_opts[i], Rect2(_reward_x(i) - 12, 474, 284, 128))
 	if empty_jars <= 0 or reward_opts.is_empty():
 		return
 	var who := _ghost_key(reward_from)
@@ -2666,6 +2670,8 @@ func _build_battle_ui() -> void:
 	if mind >= 20 and not game_over:
 		var tb := _btn("접신! (한 +2, 카드 1.5배)", Vector2(1030 if not phone else tx, by - 52 if not phone else 528), Vector2(bw * 2 + 10 if not phone else tw, 44 if not phone else 58), _on_trance)
 		tb.modulate = Color(0.6, 1.0, 0.92)
+	if aim >= 0 and aim < hand.size() and note_scene != hand[aim]:   # 때리는 모습은 한 번 더 눌러야 나옴
+		_btn(_scene_word(hand[aim]), Vector2(14 - ox, 466) if phone else Vector2(NOTE_R.position.x + 16, NOTE_R.end.y - 58), Vector2(294 + ox, 48) if phone else Vector2(NOTE_R.size.x - 32, 40), _note_show.bind(hand[aim]))
 	if not phone and aim < 0:
 		_btn("접기" if log_open else "기록 보기", Vector2(NOTE_R.end.x - 116, NOTE_R.end.y - 48), Vector2(100, 34), _on_log)
 	for bi in range(first, ui.get_child_count()):
@@ -2756,8 +2762,9 @@ func _on_card(i: int) -> void:
 		return
 	jar_sel = -1
 	jar_aim = -1
+	note_scene = ""
 	var id: String = hand[i]
-	if CARDS[id].get("instant", false) and (not phone or aim == i):
+	if CARDS[id].get("instant", false) and aim == i:
 		aim = -1
 		_play_card(i, player)
 	elif aim == i:
@@ -3316,7 +3323,6 @@ func _draw() -> void:
 	_draw_info_popup(f)
 	_paint_cards(f)
 	_draw_pile_view(f)
-	_draw_card_help(f)
 	_draw_teach(f)
 	_draw_hover(f)
 
@@ -3366,7 +3372,7 @@ func _next_names() -> String:
 func _draw_deck_screen(f: Font) -> void:
 	_draw_scroll()
 	draw_string(f, Vector2(60, 66), "덱 짜기 — 다음 귀신: " + _next_names(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
-	draw_string(f, Vector2(60, 92), "눌러서 넣고 빼요. 꾹 누르면 능력과 때리는 모습이 나와요", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
+	draw_string(f, Vector2(60, 92), "눌러서 넣고 빼요. 꾹 누르면 자세히 볼 수 있어요", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
 	draw_string(f, Vector2(666, 138), "내 덱 %d / %d장" % [deck_total(), deck_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK_RED if deck_total() >= deck_max else INK)
 	draw_rect(Rect2(638, 108, 2, 500), Color(INK2, 0.5))
 	var note := deck_note if deck_note != "" else message
@@ -3586,6 +3592,8 @@ func _show_bag() -> void:
 	var per := BAG_COLS * BAG_ROWS
 	for i in mini(per, n - bag_page * per):
 		_ghost_btn(_bag_slot(i), _bag_pick.bind(bag_page * per + i))
+	if bag_tab == 0 and n > 0:
+		_btn("때리는 모습 보기", Vector2(890, 500), Vector2(290, 50), func(): _open_scene(_bag_list()[clampi(bag_sel, 0, n - 1)]))
 	if bag_tab == 3 and bag_sel < jars.size():
 		var on: bool = jars[bag_sel]["carry"]
 		_btn("두고 가기" if on else "싸움에 들고 가기 (%d/%d)" % [_carried(), JAR_CARRY], Vector2(890, 590), Vector2(290, 46), _toggle_carry.bind(bag_sel), not on and _carried() >= JAR_CARRY)
@@ -3704,7 +3712,6 @@ func _draw_bag(f: Font) -> void:
 	if bag_tab == 0:
 		_draw_big_card(f, sel, Rect2(box.position + Vector2(30, 30), Vector2(290, 290)))
 		_txt(f, box.position + Vector2(30, 356), "덱에 넣은 장수: %d" % int(deck_counts.get(sel, 0)), fs(17))
-		_scene(self, f, sel, Rect2(box.position + Vector2(20, 376), Vector2(310, 128)))
 		return
 	if bag_tab == 3:
 		if sel == "항아리 조각":
@@ -3744,7 +3751,7 @@ func _fix_deck() -> void:
 func _open_shop() -> void:
 	mode = "shop"
 	room_title = "상점"
-	room_text = "떠돌이 상인이 보따리를 풀었어요. 카드를 누르면 때리는 모습이 나와요."
+	room_text = "떠돌이 상인이 보따리를 풀었어요. 카드를 누르면 자세히 볼 수 있어요."
 	discard_mode = false
 	_new_offer()
 	shop_relic = _random_relic()
@@ -3834,7 +3841,7 @@ func _shop_start_discard() -> void:
 
 func _shop_cancel_discard() -> void:
 	discard_mode = false
-	room_text = "떠돌이 상인이 보따리를 풀었어요. 카드를 누르면 때리는 모습이 나와요."
+	room_text = "떠돌이 상인이 보따리를 풀었어요. 카드를 누르면 자세히 볼 수 있어요."
 	_shop_ui()
 
 func _discard_card(id: String) -> void:
@@ -4280,7 +4287,7 @@ func _process(delta: float) -> void:
 			e["t"] = float(e["t"]) + delta * float(e["speed"])
 		fx_list = fx_list.filter(func(e): return not _fx_done(e))
 		queue_redraw()
-	elif mode in ["map", "reward"] or (mode == "bag" and bag_tab == 0):
+	elif mode == "map":
 		queue_redraw()   # 갈 수 있는 곳이 은은하게 빛나게
 	elif mode == "battle" and (guard > 0 or (not stains.is_empty() and _stain_fx() != "")):
 		queue_redraw()
@@ -6260,35 +6267,6 @@ func _draw_hover(f: Font) -> void:
 			continue
 		y = maxf(_wrap(f, px + lw, y, w - 48 - lw, ro[1], 16, ro[3]) + 4, y + (28.0 if ro[4] not in ["", "-"] else 0.0))
 
-# 카드에 마우스를 올리면 설명을 다 보여 줌
-func _draw_card_help(f: Font) -> void:
-	var i := hover_card
-	if card_view != "" or i < 0 or i >= hand.size() or aim >= 0 or pile_view != "":
-		return
-	var parts := card_tip(hand[i]).split("\n")
-	var w := 440.0
-	var hh := 58.0
-	for k in range(1, parts.size()):
-		hh += f.get_multiline_string_size(parts[k], HORIZONTAL_ALIGNMENT_LEFT, w - 48, 15).y + 6
-	var words := []
-	for k in ST_FOE:
-		if k in String(CARDS[hand[i]]["desc"]):
-			words.append(k)
-	hh += words.size() * 28.0 + 18 + 118
-	var c := card_rect(i)
-	var r := Rect2(Vector2(clampf(c.get_center().x - w / 2.0, 322, 958 - w), c.position.y - 14 - hh).round(), Vector2(w, hh))
-	_draw_panel(r)
-	var px := r.position.x + 24
-	draw_string(f, Vector2(px, r.position.y + 40), parts[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.9, 0.6))
-	var y := r.position.y + 52
-	for k in range(1, parts.size()):
-		y = _wrap(f, px, y, w - 48, parts[k], 15, Color(0.95, 0.93, 0.9) if k == 2 else Color(0.78, 0.76, 0.74)) + 2
-	for k in words:
-		_draw_small(ST_ART[k], Vector2(px + 12, y + 14))
-		draw_string(f, Vector2(px + 30, y + 19), "%s: %s" % [k, ST_FOE[k]], HORIZONTAL_ALIGNMENT_LEFT, w - 78, 14, EMO_COL[k])
-		y += 28
-	_scene(self, f, hand[i], Rect2(px, y + 6, w - 48, 112))
-
 # ================= 도움말 =================
 var help_node: Node2D = null
 var help_page := -1       # -1 = 닫힘
@@ -6878,7 +6856,10 @@ var cv_hold := ""         # 덱 짜기에서 꾹 누르고 있는 카드
 var cv_time := 0.0
 var cv_from := Vector2.ZERO
 var cv_t0 := 0.0
-const CV_R := Rect2(290, 66, 700, 588)
+const CV_R := Rect2(290, 66, 700, 588)          # 때리는 모습까지 펼친 창
+const CV_SMALL := Rect2(290, 170, 700, 350)      # 능력만 보이는 창
+const CV_BTN := Rect2(490, 432, 300, 54)
+var cv_show := false      # 때리는 모습을 펼쳤나
 # 나는 (0,0), 귀신은 오른쪽으로 g칸. r 쓸 수 있는 거리, ln 곧은 줄, d 피해, n 몇 번, mv 귀신이 옮겨 갈 칸, me 내가 옮겨 갈 칸, put 놓는 것, say 귀신 위 글, my 내 위 글
 const SCENE := {
 	"salt": {"g": 2, "r": [2, 3], "d": 7}, "pat": {"g": 2, "r": [1, 2], "d": 3, "say": "못 움직임"}, "water": {"g": 2, "r": [1, 2], "d": 7},
@@ -6895,8 +6876,26 @@ const SCENE := {
 	"g_star": {"g": 2, "r": [2, 2], "d": 7, "say": "억울 +1"}, "g_far": {"g": 2, "r": [2, 2], "d": 3, "mv": 3, "say": "억울 +2"}, "b_mirror": {"g": 2, "r": [1, 3], "d": 3, "say": "억울 → 업보"},
 	"g_reflect": {"g": 1, "guard": 0, "back": 10}, "s_look": {"g": 2, "say": "잘 통하는 방법?"}}
 
+func _scene_word(id: String) -> String:
+	return "때리는 모습 보기" if CARDS[id]["type"] == "attack" else "쓰는 모습 보기"
+
+# 능력은 이미 보고 있을 때: 때리는 모습을 바로 펼침 (고른 카드는 그대로)
+func _open_scene(id: String) -> void:
+	card_view = id
+	cv_show = true
+	cv_t0 = fx_clock
+	help_node.queue_redraw()
+
+# 싸움 중: 판을 가리지 않게 왼쪽 쪽지 안에서 보여 줌
+var note_scene := ""
+func _note_show(id: String) -> void:
+	note_scene = id
+	cv_t0 = fx_clock
+	_build_battle_ui()
+
 func _open_card(id: String) -> void:
 	cv_hold = ""
+	cv_show = false
 	card_view = id
 	cv_t0 = fx_clock
 	if aim >= 0:
@@ -6967,7 +6966,12 @@ func _input(event: InputEvent) -> void:
 	if not (event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]):
 		return
 	if card_view != "":
-		_close_card()
+		if not cv_show and CV_BTN.has_point((make_input_local(event) as InputEventMouse).position):
+			cv_show = true
+			cv_t0 = fx_clock
+			help_node.queue_redraw()
+		else:
+			_close_card()
 		get_viewport().set_input_as_handled()
 		return
 	var p: Vector2 = (make_input_local(event) as InputEventMouse).position
@@ -6985,7 +6989,7 @@ func _input(event: InputEvent) -> void:
 func _draw_card_view() -> void:
 	var n := help_node
 	var f := KFONT
-	var r := CV_R
+	var r := CV_R if cv_show else CV_SMALL
 	var id := card_view
 	var c: Dictionary = CARDS[id]
 	n.draw_rect(Rect2(-position, get_viewport_rect().size).grow(20), Color(0.05, 0.03, 0.05, 0.72))
@@ -7006,6 +7010,11 @@ func _draw_card_view() -> void:
 		if k in String(c["desc"]) and y < r.position.y + 236:
 			n.draw_multiline_string(f, Vector2(x, y), "%s: %s" % [k, ST_FOE[k]], HORIZONTAL_ALIGNMENT_LEFT, w, 15, 2, EMO_COL[k])
 			y += f.get_multiline_string_size("%s: %s" % [k, ST_FOE[k]], HORIZONTAL_ALIGNMENT_LEFT, w, 15).y + 2
+	if not cv_show:
+		n.draw_style_box(_plank_box(Color.WHITE), CV_BTN)
+		n.draw_string(f, Vector2(CV_BTN.position.x, CV_BTN.position.y + 35), _scene_word(id), HORIZONTAL_ALIGNMENT_CENTER, CV_BTN.size.x, 21, INK)
+		n.draw_string(f, Vector2(r.position.x, r.end.y - 14), "밖을 누르면 닫혀요", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(0.65, 0.63, 0.62))
+		return
 	_scene(n, f, id, Rect2(r.position + Vector2(30, 268), Vector2(r.size.x - 60, 232)), cv_t0)
 	var note := "색칠된 칸 = 이 카드가 닿는 칸" if SCENE.get(id, {}).has("r") or SCENE.get(id, {}).has("ln") else "나한테 바로 쓰는 카드예요"
 	n.draw_string(f, Vector2(r.position.x, r.end.y - 48), note, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 17, Color(0.85, 0.83, 0.8))
