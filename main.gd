@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 퍽 빼기"
+const VERSION := "12-26 카드 자세히"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -532,11 +532,9 @@ func _draw_phone_battle(f: Font, sel: int, aim_id: String) -> void:
 		draw_rect(r.grow(2), INK2)
 		draw_rect(r, Color(0.95, 0.89, 0.73))
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), _card_type_color(c))
-		var yy := 188.0
-		if card_bigs.has(aim_id):
-			var sz: Vector2 = card_bigs[aim_id].get_size() * PX
-			draw_texture_rect(card_bigs[aim_id], Rect2(Vector2(r.get_center().x - sz.x / 2.0, yy).round(), sz), false)
-			yy += sz.y + 4
+		var yy := 192.0
+		_scene(self, f, aim_id, Rect2(r.position.x + 12, yy, r.size.x - 24, 122))
+		yy += 124
 		yy = _wrap(f, r.position.x + 14, yy, r.size.x - 28, c["name"], 26, INK)
 		yy = _wrap(f, r.position.x + 14, yy, r.size.x - 28, c["desc"], 21, INK)
 		if c["type"] in ["attack", "soothe"] and predict_text(aim_id) != "":
@@ -649,6 +647,13 @@ func _draw_talk(f: Font) -> void:
 	var x := NOTE_R.position.x + 16
 	var w := NOTE_R.size.x - 32
 	var y := NOTE_R.position.y + 30
+	if aim >= 0 and aim < hand.size():   # 고른 카드: 능력과 때리는 모습
+		var id: String = hand[aim]
+		y = _wrap(f, x, NOTE_R.position.y + 10, w, CARDS[id]["name"], 19, INK_RED)
+		y = _wrap(f, x, y - 4, w, CARDS[id]["desc"], 15, INK)
+		_scene(self, f, id, Rect2(NOTE_R.position.x + 10, NOTE_R.end.y - 146, NOTE_R.size.x - 20, 112))
+		_wrap(f, x, NOTE_R.end.y - 34, w, "색칠된 칸을 클릭하면 써요", 14, INK_RED)
+		return
 	if log_open:
 		draw_string(f, Vector2(x, y), "지나간 일", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK_RED)
 		y += 26
@@ -1354,7 +1359,7 @@ func _reward_next(text: String) -> void:
 	_finish_ghost(text)
 
 func _draw_reward(f: Font) -> void:
-	draw_string(f, Vector2(76, 76), "한이 풀렸어요. 하나만 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
+	draw_string(f, Vector2(76, 76), "한이 풀렸어요. 하나만 고르세요 (카드를 누르면 자세히)", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
 	draw_string(f, Vector2(76, 108), "「%s」의 카드 중 1장" % reward_from + (", 아니면 귀신을 항아리에 봉인" if empty_jars > 0 else ". 빈 항아리가 있으면 귀신을 봉인할 수도 있어요"), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), INK2)
 	for i in reward_opts.size():
 		_draw_big_card(f, reward_opts[i], Rect2(_reward_x(i), 140, 260, 266))
@@ -2660,7 +2665,7 @@ func _build_battle_ui() -> void:
 	if mind >= 20 and not game_over:
 		var tb := _btn("접신! (한 +2, 카드 1.5배)", Vector2(1030 if not phone else tx, by - 52 if not phone else 528), Vector2(bw * 2 + 10 if not phone else tw, 44 if not phone else 58), _on_trance)
 		tb.modulate = Color(0.6, 1.0, 0.92)
-	if not phone:
+	if not phone and aim < 0:
 		_btn("접기" if log_open else "기록 보기", Vector2(NOTE_R.end.x - 116, NOTE_R.end.y - 48), Vector2(100, 34), _on_log)
 	for bi in range(first, ui.get_child_count()):
 		var pb: Button = ui.get_child(bi)
@@ -2707,23 +2712,36 @@ func _draw_pile_view(f: Font) -> void:
 		cnt[id] = int(cnt.get(id, 0)) + 1
 	var ids := cnt.keys()
 	ids.sort_custom(func(a, b): return CARDS[a]["name"] < CARDS[b]["name"])
-	var cols := maxi(5, ceili(ids.size() / 2.0))
 	var w := 860.0
 	var r := _pile_rect(ids.size())
 	_draw_panel(r.grow(8))
 	var title := ("뽑을 덱 %d장 (순서는 비밀)" if pile_view == "draw" else "버린 카드 %d장") % src.size()
 	draw_string(f, r.position + Vector2(20, 32), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(20))
-	draw_string(f, r.position + Vector2(20, 32), "아무 데나 누르면 닫혀요", HORIZONTAL_ALIGNMENT_RIGHT, w - 40, fs(13), Color(0.65, 0.65, 0.7))
+	draw_string(f, r.position + Vector2(20, 32), "카드를 누르면 자세히, 밖을 누르면 닫혀요", HORIZONTAL_ALIGNMENT_RIGHT, w - 40, fs(13), Color(0.65, 0.65, 0.7))
 	if ids.is_empty():
 		draw_string(f, r.position + Vector2(20, 100), "비어 있어요", HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), Color(0.7, 0.7, 0.75))
-	# 종류가 많으면 카드를 조금씩 겹침
-	var step := minf(CARD_SZ.x + 20.0, (w - 56.0 - CARD_SZ.x) / maxf(1.0, cols - 1))
-	for i in ids.size():
-		var cr := Rect2(r.position + Vector2(24 + (i % cols) * step, 58 + floori(i / float(cols)) * (CARD_SZ.y + 12.0)), CARD_SZ)
-		_paint_card(f, ids[i], cr)
-		if step < CARD_SZ.x:   # 겹칠 때는 장수를 카드 왼쪽 아래에
+	for c in _pile_cells():
+		var cr: Rect2 = c[1]
+		_paint_card(f, c[0], cr)
+		if c[2]:   # 겹칠 때는 장수를 카드 왼쪽 아래에
 			cr = Rect2(cr.position + Vector2(24 - CARD_SZ.x, CARD_SZ.y - 24), CARD_SZ)
-		_count_badge(self, f, cr, int(cnt[ids[i]]))
+		_count_badge(self, f, cr, int(cnt[c[0]]))
+
+# 펼친 덱의 카드 자리: [카드, 자리, 겹쳤는지]
+func _pile_cells() -> Array:
+	var ids := []
+	for id in (draw_pile if pile_view == "draw" else discard):
+		if not (id in ids):
+			ids.append(id)
+	ids.sort_custom(func(a, b): return CARDS[a]["name"] < CARDS[b]["name"])
+	var r := _pile_rect(ids.size())
+	var cols := maxi(5, ceili(ids.size() / 2.0))
+	# 종류가 많으면 카드를 조금씩 겹침
+	var step := minf(CARD_SZ.x + 20.0, (r.size.x - 56.0 - CARD_SZ.x) / maxf(1.0, cols - 1))
+	var out := []
+	for i in ids.size():
+		out.append([ids[i], Rect2(r.position + Vector2(24 + (i % cols) * step, 58 + floori(i / float(cols)) * (CARD_SZ.y + 12.0)), CARD_SZ), step < CARD_SZ.x])
+	return out
 
 func _on_card(i: int) -> void:
 	if info_on == "ghost" and _sheet_click():
@@ -3347,7 +3365,7 @@ func _next_names() -> String:
 func _draw_deck_screen(f: Font) -> void:
 	_draw_scroll()
 	draw_string(f, Vector2(60, 66), "덱 짜기 — 다음 귀신: " + _next_names(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, INK)
-	draw_string(f, Vector2(60, 92), "눌러서 넣고 빼요. 위아래로 넘겨서 더 볼 수 있어요", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
+	draw_string(f, Vector2(60, 92), "눌러서 넣고 빼요. 꾹 누르면 능력과 때리는 모습이 나와요", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK2)
 	draw_string(f, Vector2(666, 138), "내 덱 %d / %d장" % [deck_total(), deck_max], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK_RED if deck_total() >= deck_max else INK)
 	draw_rect(Rect2(638, 108, 2, 500), Color(INK2, 0.5))
 	var note := deck_note if deck_note != "" else message
@@ -4244,6 +4262,13 @@ func _stain_fx() -> String:
 	return ""
 
 func _process(delta: float) -> void:
+	if card_view != "":
+		help_node.queue_redraw()
+	if cv_hold != "":
+		cv_time += delta
+		if cv_time >= HOLD_SEC:
+			deck_press = Vector2(-1, -1)   # 손을 떼도 덱에 넣고 빼지 않게
+			_open_card(cv_hold)
 	delta = _hit_step(delta)
 	fx_clock += delta
 	if not fx_list.is_empty():
@@ -4281,8 +4306,10 @@ func _process(delta: float) -> void:
 	if hold_idx >= 0 and tip_idx < 0:
 		hold_time += delta
 		if hold_time >= HOLD_SEC:
-			tip_idx = hold_idx
 			suppress_click = true
+			if hold_idx < hand.size():
+				_open_card(hand[hold_idx])
+			hold_idx = -1
 			queue_redraw()
 	if atk_anim_t >= 0.0:
 		atk_anim_t += delta
@@ -6229,8 +6256,8 @@ func _draw_hover(f: Font) -> void:
 
 # 카드에 마우스를 올리면 설명을 다 보여 줌
 func _draw_card_help(f: Font) -> void:
-	var i := hover_card if hover_card >= 0 else tip_idx
-	if i < 0 or i >= hand.size() or aim >= 0 or pile_view != "":
+	var i := hover_card
+	if card_view != "" or i < 0 or i >= hand.size() or aim >= 0 or pile_view != "":
 		return
 	var parts := card_tip(hand[i]).split("\n")
 	var w := 440.0
@@ -6241,7 +6268,7 @@ func _draw_card_help(f: Font) -> void:
 	for k in ST_FOE:
 		if k in String(CARDS[hand[i]]["desc"]):
 			words.append(k)
-	hh += words.size() * 28.0 + 18
+	hh += words.size() * 28.0 + 18 + 118
 	var c := card_rect(i)
 	var r := Rect2(Vector2(clampf(c.get_center().x - w / 2.0, 322, 958 - w), c.position.y - 14 - hh).round(), Vector2(w, hh))
 	_draw_panel(r)
@@ -6254,6 +6281,7 @@ func _draw_card_help(f: Font) -> void:
 		_draw_small(ST_ART[k], Vector2(px + 12, y + 14))
 		draw_string(f, Vector2(px + 30, y + 19), "%s: %s" % [k, ST_FOE[k]], HORIZONTAL_ALIGNMENT_LEFT, w - 78, 14, EMO_COL[k])
 		y += 28
+	_scene(self, f, hand[i], Rect2(px, y + 6, w - 48, 112))
 
 # ================= 도움말 =================
 var help_node: Node2D = null
@@ -6364,6 +6392,8 @@ func _help_icon(n: Node2D, f: Font, id: String, c: Vector2) -> void:
 			bar.call(c, Color(0.4, 0.85, 0.75), 1.0, "+20")
 
 func _draw_help() -> void:
+	if card_view != "":
+		_draw_card_view()
 	if help_page < 0:
 		return
 	var n := help_node
@@ -6834,3 +6864,282 @@ func _draw_show() -> void:
 							continue
 						fi = 0
 					_frame(id, fi, c + Vector2(0, -46 + up))
+
+
+# ================= 카드 자세히 (능력과 때리는 모습) =================
+var card_view := ""       # 자세히 보는 카드
+var cv_hold := ""         # 덱 짜기에서 꾹 누르고 있는 카드
+var cv_time := 0.0
+var cv_from := Vector2.ZERO
+var cv_t0 := 0.0
+const CV_R := Rect2(290, 66, 700, 588)
+# 나는 (0,0), 귀신은 오른쪽으로 g칸. r 쓸 수 있는 거리, ln 곧은 줄, d 피해, n 몇 번, mv 귀신이 옮겨 갈 칸, me 내가 옮겨 갈 칸, put 놓는 것, say 귀신 위 글, my 내 위 글
+const SCENE := {
+	"salt": {"g": 2, "r": [2, 3], "d": 7}, "pat": {"g": 2, "r": [1, 2], "d": 3, "say": "못 움직임"}, "water": {"g": 2, "r": [1, 2], "d": 7},
+	"arrow": {"g": 3, "ln": 4, "d": 7}, "peach": {"g": 1, "r": [1, 1], "d": 10}, "bell": {"g": 1, "r": [1, 1], "d": 3, "mv": 2, "say": "밀림"},
+	"silver": {"g": 1, "r": [1, 1], "d": 3, "say": "다음 피해 1.5배"}, "talisman": {"g": 2, "r": [1, 2], "put": "item_talisman", "at": 1, "mv": 1, "d": 7}, "rope": {"g": 2, "r": [1, 2], "put": "item_rope", "at": 1, "say": "못 지나감"},
+	"incense": {"g": 2, "r": [1, 3], "say": "한이 풀림"}, "lullaby": {"g": 2, "r": [1, 2], "say": "한이 풀림"}, "soulbell": {"g": 2, "r": [1, 2], "say": "한이 풀림"}, "scissors": {"g": 1, "r": [1, 1], "say": "한이 풀림"},
+	"altar": {"g": 2, "r": [1, 2], "say": "한이 풀림", "my": "아이템 바침"}, "cup": {"g": 2, "r": [1, 3], "say": "한이 풀림", "my": "한 토큰 +1"}, "breath": {"my": "한 토큰 +2"},
+	"d_hat": {"g": 1, "guard": 5}, "d_screen": {"g": 1, "guard": 10}, "d_totem": {"g": 1, "guard": 5, "my": "감정 안 쌓임"}, "d_mask": {"g": 1, "guard": 3, "my": "넋 +4"}, "mirror": {"g": 1, "guard": 5, "back": 7}, "s_cover": {"g": 1, "guard": 10},
+	"g_flame": {"g": 2, "r": [1, 2], "d": 3, "say": "분노 +2"}, "b_ember": {"g": 2, "r": [1, 3], "say": "분노 → 화상"}, "s_firewind": {"g": 1, "r": [1, 2], "mv": 3, "fire": [1, 2], "say": "밀림"}, "s_ash": {"g": 2, "r": [1, 2], "d": 10},
+	"a_rust": {"g": 1, "r": [1, 1], "d": 6, "say": "분노 +1"}, "g_fork": {"g": 2, "ln": 3, "two": true, "d": 6, "say": "분노 +1"}, "b_snip": {"g": 1, "r": [1, 1], "d": 3, "say": "분노 → 화상"}, "s_finish": {"g": 1, "r": [1, 1], "d": 10},
+	"s_cutoff": {"g": 2, "r": [1, 3], "say": "치는 칸 절반"}, "g_rain": {"g": 2, "r": [1, 2], "d": 3, "n": 2, "say": "슬픔 +2"}, "b_umbrella": {"g": 1, "r": [1, 1], "mv": 2, "say": "슬픔 → 눈물"}, "s_shower": {"g": 2, "r": [1, 3], "d": 3, "n": 3},
+	"a_leak": {"g": 2, "r": [1, 2], "put": "item_water", "at": 1, "mv": 1, "d": 3, "say": "슬픔 +2"}, "b_pour": {"g": 2, "ln": 3, "two": true, "d": 3, "say": "슬픔 → 눈물"}, "s_clear": {"my": "내 감정 0"}, "s_fill": {"my": "다음 피해 2배"},
+	"a_thread": {"g": 2, "r": [1, 3], "d": 3, "say": "집착 +2"}, "b_knot": {"g": 2, "r": [1, 3], "mv": 1, "say": "집착 → 얽힘"}, "s_swap": {"g": 3, "r": [1, 4], "mv": 0, "me": 3, "say": "자리 바꿈"}, "s_play": {"g": 3, "r": [1, 4], "mv": 1, "d": 3, "n": 2},
+	"g_star": {"g": 2, "r": [2, 2], "d": 7, "say": "억울 +1"}, "g_far": {"g": 2, "r": [2, 2], "d": 3, "mv": 3, "say": "억울 +2"}, "b_mirror": {"g": 2, "r": [1, 3], "d": 3, "say": "억울 → 업보"},
+	"g_reflect": {"g": 1, "guard": 0, "back": 10}, "s_look": {"g": 2, "say": "잘 통하는 방법?"}}
+
+func _open_card(id: String) -> void:
+	cv_hold = ""
+	card_view = id
+	cv_t0 = fx_clock
+	if aim >= 0:
+		message = "카드를 고르세요"
+	aim = -1
+	help_node.queue_redraw()
+	if mode == "battle":
+		_build_battle_ui()
+
+func _close_card() -> void:
+	card_view = ""
+	cv_hold = ""
+	suppress_click = false
+	help_node.queue_redraw()
+	queue_redraw()
+
+# 그 자리에 있는 카드: [카드, 그냥 눌러도 열리는지]. 없으면 []
+func _card_here(p: Vector2) -> Array:
+	match mode:
+		"battle":
+			if pile_view in ["draw", "discard"]:
+				var pc := _pile_cells()
+				for i in range(pc.size() - 1, -1, -1):
+					if (pc[i][1] as Rect2).has_point(p):
+						return [pc[i][0], true]
+			elif pile_view == "" and info_on != "ghost" and not winning and not game_over:
+				for i in range(hand.size() - 1, -1, -1):
+					if card_rect(i).has_point(p):
+						return [hand[i], false]
+		"deck":
+			for side in deck_views.size():
+				var v: Control = deck_views[side]
+				if is_instance_valid(v) and Rect2(v.position, v.size).has_point(p):
+					var id := _deck_at(side, p - v.position)
+					if id != "":
+						return [id, false]
+		"reward":
+			for i in reward_opts.size():
+				if Rect2(_reward_x(i), 140, 260, 266).has_point(p):
+					return [reward_opts[i], true]
+		"shop":
+			if not discard_mode:
+				for i in shop_offer.size():
+					if Rect2(414 + i * 270, 140, 260, 264).has_point(p):
+						return [shop_offer[i], true]
+		"bag":
+			if bag_tab == 0 and Rect2(890, 142, 290, 290).has_point(p):
+				var list := _bag_list()
+				if not list.is_empty():
+					return [list[clampi(bag_sel, 0, list.size() - 1)], true]
+		"event":
+			if event_id == "smith" and smith_got != "" and Rect2(814, 352, 260, 266).has_point(p):
+				return [smith_got, true]
+	return []
+
+func _input(event: InputEvent) -> void:
+	if tall or help_page >= 0 or show_t >= 0.0:
+		return
+	if event is InputEventMouseMotion and cv_hold != "":
+		if (make_input_local(event) as InputEventMouse).position.distance_to(cv_from) > 12.0:
+			cv_hold = ""
+		return
+	if not (event is InputEventMouseButton):
+		return
+	if not event.pressed:
+		cv_hold = ""
+		return
+	if not (event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]):
+		return
+	if card_view != "":
+		_close_card()
+		get_viewport().set_input_as_handled()
+		return
+	var p: Vector2 = (make_input_local(event) as InputEventMouse).position
+	var c := _card_here(p)
+	if c.is_empty():
+		return
+	if c[1] or event.button_index == MOUSE_BUTTON_RIGHT:
+		_open_card(c[0])
+		get_viewport().set_input_as_handled()
+	elif mode == "deck":
+		cv_hold = c[0]
+		cv_time = 0.0
+		cv_from = p
+
+func _draw_card_view() -> void:
+	var n := help_node
+	var f := KFONT
+	var r := CV_R
+	var id := card_view
+	var c: Dictionary = CARDS[id]
+	n.draw_rect(Rect2(-position, get_viewport_rect().size).grow(20), Color(0.05, 0.03, 0.05, 0.72))
+	_ready_panel()
+	if panel_box != null:
+		n.draw_style_box(panel_box, r)
+	else:
+		n.draw_rect(r, Color(0.14, 0.1, 0.11))
+	_paint_card(f, id, Rect2(r.position + Vector2(34, 40), CARD_SZ), false, false, n)
+	var x := r.position.x + 196
+	var w := r.size.x - 226
+	n.draw_string(f, Vector2(x, r.position.y + 58), c["name"], HORIZONTAL_ALIGNMENT_LEFT, w, 28, Color(1, 0.9, 0.6))
+	n.draw_string(f, Vector2(x, r.position.y + 88), card_tip(id).split("\n")[1], HORIZONTAL_ALIGNMENT_LEFT, w, 16, Color(0.78, 0.76, 0.74))
+	var y := r.position.y + 122
+	n.draw_multiline_string(f, Vector2(x, y), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, w, 21, -1, Color(0.97, 0.95, 0.92))
+	y += f.get_multiline_string_size(c["desc"], HORIZONTAL_ALIGNMENT_LEFT, w, 21).y + 2
+	for k in ST_FOE:
+		if k in String(c["desc"]) and y < r.position.y + 236:
+			n.draw_multiline_string(f, Vector2(x, y), "%s: %s" % [k, ST_FOE[k]], HORIZONTAL_ALIGNMENT_LEFT, w, 15, 2, EMO_COL[k])
+			y += f.get_multiline_string_size("%s: %s" % [k, ST_FOE[k]], HORIZONTAL_ALIGNMENT_LEFT, w, 15).y + 2
+	_scene(n, f, id, Rect2(r.position + Vector2(30, 268), Vector2(r.size.x - 60, 232)), cv_t0)
+	var note := "색칠된 칸 = 이 카드가 닿는 칸" if SCENE.get(id, {}).has("r") or SCENE.get(id, {}).has("ln") else "나한테 바로 쓰는 카드예요"
+	n.draw_string(f, Vector2(r.position.x, r.end.y - 48), note, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 17, Color(0.85, 0.83, 0.8))
+	n.draw_string(f, Vector2(r.position.x, r.end.y - 24), "아무 데나 누르면 닫혀요", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(0.65, 0.63, 0.62))
+
+func _scene_reach(d: Dictionary, h: Vector2i) -> bool:
+	if h == Vector2i.ZERO:
+		return false
+	if d.has("ln"):
+		return on_straight_line(Vector2i.ZERO, h, d["ln"])
+	return d.has("r") and dist(h, Vector2i.ZERO) >= int(d["r"][0]) and dist(h, Vector2i.ZERO) <= int(d["r"][1])
+
+func _hexagon(c: Vector2, s: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 6:
+		pts.append(c + Vector2.from_angle(deg_to_rad(60.0 * i - 30.0)) * s)
+	return pts
+
+# 글자가 살짝 떠오르며 나타남
+func _scene_say(ci: CanvasItem, f: Font, t: float, from: float, at: Vector2, tx: String, col: Color, r: Rect2, sz := 18, till := 2.6) -> void:
+	if tx == "" or t < from or t > till:
+		return
+	var up := minf((t - from) * 40.0, 8.0)
+	var w := f.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+	var p := Vector2(clampf(at.x - w / 2.0, r.position.x + 5, r.end.x - w - 5), maxf(at.y - up, r.position.y + sz + 1)).round()
+	ci.draw_string_outline(f, p, tx, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 6, Color(0.08, 0.06, 0.08))
+	ci.draw_string(f, p, tx, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
+
+func _scene_man(ci: CanvasItem, t: Texture2D, feet: Vector2, src := Rect2()) -> void:
+	if t == null:
+		return
+	var sz := (t.get_size() if src.size == Vector2.ZERO else src.size) * PX
+	var at := Rect2((feet - Vector2(sz.x / 2.0, sz.y)).round(), sz)
+	if src.size == Vector2.ZERO:
+		ci.draw_texture_rect(t, at, false)
+	else:
+		ci.draw_texture_rect_region(t, at, src)
+
+# 카드를 쓰는 모습 (되풀이). 싸움판과 같은 크기의 칸과 그림을 씀
+func _scene(ci: CanvasItem, f: Font, id: String, r: Rect2, t0 := 0.0) -> void:
+	ci.draw_rect(r, Color(0.09, 0.07, 0.09))
+	var d: Dictionary = SCENE.get(id, {})
+	var c: Dictionary = CARDS[id]
+	var t := fmod(fx_clock - t0, 2.8)
+	var W := SIZE * sqrt(3.0)
+	var tall_box := r.size.y > 200.0
+	# 귀신이 서는 칸까지 다 보이게 가운데로
+	var g0 := int(d.get("g", 0))
+	var far := maxi(g0, maxi(int(d.get("mv", 0)), int(d.get("me", 0))))
+	var room := floori((r.size.x - W) / W)
+	if d.has("r"):
+		far = maxi(far, mini(int(d["r"][1]), room))
+	elif d.has("ln"):
+		far = maxi(far, mini(int(d["ln"]), room))
+	var o := Vector2(r.get_center().x - W * far / 2.0, r.get_center().y + 8.0 if tall_box else r.end.y - 30.0)
+	var reach_col: Color = KIND_COLOR.get(c.get("kind", ""), Color(0.4, 0.9, 0.8)) if c["type"] != "soothe" else Color(0.75, 0.55, 1.0)
+	for q in range(-8, 9):
+		for k in range(-2, 3):
+			var h := Vector2i(q, k)
+			var p := o + Vector2(W * (q + k * 0.5), SIZE * 1.5 * k)
+			var top_ok := p.y - SIZE >= r.position.y - (0.0 if tall_box else 6.0) and (p.y + SIZE <= r.end.y or (not tall_box and k == 0))
+			if p.x - W / 2.0 < r.position.x or p.x + W / 2.0 > r.end.x or not top_ok or (not tall_box and k != 0):
+				continue
+			var pts := _hexagon(p, SIZE - 2.0)
+			if not tall_box:   # 낮은 칸에서는 아래가 잘리지 않게 납작하게
+				for i in pts.size():
+					pts[i].y = p.y + (pts[i].y - p.y) * 0.62
+			ci.draw_colored_polygon(pts, Color(0.2, 0.16, 0.16))
+			if _scene_reach(d, h):
+				ci.draw_colored_polygon(pts, Color(reach_col, 0.34))
+			pts.append(pts[0])
+			ci.draw_polyline(pts, Color(reach_col, 0.9) if _scene_reach(d, h) else Color(0.36, 0.33, 0.42), 2.0)
+	var at := func(v: float) -> Vector2: return o + Vector2(W * v, 0)
+	# 움직임
+	var hits := int(d.get("n", 1)) if d.has("d") else 0
+	var trap: bool = d.has("put") and d.has("mv")
+	var hit_at := 1.45 if trap else 0.75
+	var gx := float(g0)
+	var mx := 0.0
+	if d.has("mv"):
+		var m0 := 1.05 if trap else (0.6 if id in ["s_play", "s_swap", "s_firewind", "b_umbrella", "b_knot"] else 1.0)
+		gx = lerpf(g0, float(d["mv"]), smoothstep(m0, m0 + 0.4, t))
+		mx = lerpf(0.0, float(d.get("me", 0)), smoothstep(m0, m0 + 0.4, t))
+	elif id == "rope":
+		gx = g0 - 0.45 * sin(PI * clampf((t - 1.0) / 0.5, 0.0, 1.0))
+	var guard_it: bool = d.has("guard")
+	if guard_it:
+		gx = g0 - 0.4 * sin(PI * clampf((t - 0.6) / 0.35, 0.0, 1.0))
+	# 놓는 것
+	for fq in d.get("fire", []):
+		if gx > float(fq) + 0.6 and marks.has("item_fire"):
+			var fz: Vector2 = marks["item_fire"].get_size() * PX
+			ci.draw_texture_rect(marks["item_fire"], Rect2(((at.call(float(fq)) as Vector2) - fz / 2.0).round(), fz), false)
+	if d.has("put") and t > 0.55 and marks.has(d["put"]):
+		var pz: Vector2 = marks[d["put"]].get_size() * PX
+		ci.draw_texture_rect(marks[d["put"]], Rect2(((at.call(float(d["at"])) as Vector2) - pz / 2.0).round(), pz), false)
+	# 귀신
+	var gp: Vector2 = at.call(gx)
+	var flash := false
+	for k in hits:
+		var ht := hit_at + k * 0.25
+		if t >= ht and t < ht + 0.09:
+			flash = true
+		if t >= ht and t < ht + 0.25 and not d.has("mv"):
+			gp.x += roundf(sin(PI * (t - ht) / 0.25) * 4.0) * PX
+	if d.has("back") and t >= 1.2 and t < 1.29:
+		flash = true
+	if d.has("g"):
+		var gt := _art_of(String(g.get("name", "찢어진 우산")) if mode == "battle" else "찢어진 우산")
+		if gt != null:
+			_scene_man(ci, _white(gt) if flash else gt, gp + Vector2(0, 14 + sin(fx_clock * 2.2) * 2.0))
+	# 나: 때리는 카드는 공격 동작
+	var feet: Vector2 = (at.call(mx) as Vector2) + Vector2(0, 18)
+	var swing: bool = c["type"] == "attack" and t >= 0.45 and t < 0.45 + ATK_FRAME_TIME * 4.5
+	if swing and player_atk_tex != null:
+		var fw := player_atk_tex.get_width() / 4.0
+		_scene_man(ci, player_atk_tex, feet, Rect2(fw * mini(int((t - 0.45) / ATK_FRAME_TIME), 3), 0, fw, player_atk_tex.get_height()))
+	else:
+		_scene_man(ci, player_tex, feet)
+	if guard_it and int(d["guard"]) > 0:
+		ci.draw_arc(at.call(0.0) as Vector2, 27, 0, TAU, 32, EMO_COL["방어"], 3.0)
+	# 나한테서 귀신으로 가는 점선
+	if d.has("g") and not guard_it and g0 > 1 and t > 0.45 and t < 1.0 and not d.has("put"):
+		var a: Vector2 = (at.call(0.35) as Vector2) + Vector2(0, -18)
+		var b: Vector2 = (at.call(g0 - 0.35) as Vector2) + Vector2(0, -18)
+		var len_k := clampf((t - 0.45) / 0.3, 0.0, 1.0)
+		var dots := maxi(3, int(a.distance_to(b) / 14.0))
+		for i in dots:
+			if float(i) / dots <= len_k:
+				ci.draw_rect(Rect2((a.lerp(b, float(i) / dots)).round(), Vector2(6, 4)), reach_col.lightened(0.35))
+	# 글자
+	var head := gp + Vector2(0, -66)
+	var after := hit_at + 0.25 * maxi(hits - 1, 0) + (0.55 if hits > 0 else 0.0)   # 피해 숫자가 지나간 뒤에 다음 글
+	for k in hits:
+		_scene_say(ci, f, t, hit_at + k * 0.25, head + Vector2(k * 34 - (hits - 1) * 17, 14), "-%d" % int(d["d"]), Color(1, 0.6, 0.5), r, 24, after if d.has("say") else 2.6)
+	_scene_say(ci, f, t, after, head + Vector2(0, 14), d.get("say", ""), Color(0.86, 0.72, 1.0) if c["type"] == "soothe" else Color(1, 0.9, 0.6), r, 17)
+	var mh: Vector2 = (at.call(mx) as Vector2) + Vector2(0, -62)
+	if guard_it:
+		_scene_say(ci, f, t, 0.8, mh + Vector2(0, 14), "막음 %d" % int(d["guard"]) if int(d["guard"]) > 0 else "-5", EMO_COL["방어"] if int(d["guard"]) > 0 else Color(1, 0.55, 0.5), r)
+		if d.has("back"):
+			_scene_say(ci, f, t, 1.2, head + Vector2(0, 14), "-%d 되돌림" % int(d["back"]), Color(1, 0.55, 0.5), r)
+	_scene_say(ci, f, t, 1.3 if guard_it else 0.75, mh + Vector2(0, -4 if guard_it else 12), d.get("my", ""), Color(0.7, 0.95, 1.0), r, 17)
+	ci.draw_rect(r, Color(0.45, 0.32, 0.22), false, 2.0)
