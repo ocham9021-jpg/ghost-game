@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 카드 3장 받기"
+const VERSION := "12-26 카드 2~3장 받기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1324,18 +1324,19 @@ func _after_win(text: String) -> void:
 		return
 	_finish_ghost(text)
 
-# 한 풀기 보상: 그 귀신의 카드를 한 장씩 뽑아 3장을 다 줌
+# 한 풀기 보상: 그 귀신의 카드를 한 장씩 뽑아 2장이나 3장을 다 줌 (반반)
 const REWARD_ODDS := [50.0, 30.0, 20.0]   # 쌓기, 터뜨리기, 특수
 const REWARD_AGAIN := 0.2                 # 앞에서 나온 종류·카드는 다음 장에서 나올 확률이 5분의 1
 func _reward_pool() -> Array:
 	var key := _ghost_key(g["name"])
-	var out := _reward_draw(FOE_CARDS[KIN.get(key, key)], true)
-	return out if out.size() == 3 else _reward_draw(FOE_CARDS[KIN.get(key, key)], false)   # 거의 다 모았으면 3장 넘게도 나옴
+	var n := randi_range(2, 3)
+	var out := _reward_draw(FOE_CARDS[KIN.get(key, key)], true, n)
+	return out if out.size() == n else _reward_draw(FOE_CARDS[KIN.get(key, key)], false, n)   # 거의 다 모았으면 3장 넘게도 나옴
 
-func _reward_draw(groups: Array, cap: bool) -> Array:
+func _reward_draw(groups: Array, cap: bool, count: int) -> Array:
 	var out := []
 	var odds := REWARD_ODDS.duplicate()
-	for n in 3:
+	for n in count:
 		var ws := []   # [카드, 종류, 무게]
 		var total := 0.0
 		for k in groups.size():
@@ -1366,13 +1367,15 @@ func _show_reward(text: String) -> void:
 	reward_opts = rw["opts"]
 	reward_from = rw["from"]
 	_clear_ui()
-	_btn("카드 %d장 다 받기" % reward_opts.size(), Vector2(_reward_x(0), 416), Vector2(_reward_x(2) + 260 - _reward_x(0), 50), _pick_reward)
+	_btn("카드 %d장 다 받기" % reward_opts.size(), Vector2(_reward_x(0), 416), Vector2(_reward_x(reward_opts.size() - 1) + 260 - _reward_x(0), 50), _pick_reward)
 	if empty_jars > 0:
-		_btn("항아리에 봉인하기", Vector2(_reward_x(3), 416), Vector2(260, 50), _pick_seal)
+		_btn("항아리에 봉인하기", Vector2(_reward_x(reward_opts.size()), 416), Vector2(260, 50), _pick_seal)
 	queue_redraw()
 
 func _reward_x(i: int) -> float:
-	return 76.0 + i * 290.0 if empty_jars > 0 else 200.0 + i * 300.0
+	var n := reward_opts.size() + (1 if empty_jars > 0 else 0)   # 카드(와 항아리)를 가운데로
+	var step := 290.0 if n >= 4 else 300.0
+	return roundf(640.0 - (n * step - (step - 260.0)) / 2.0 + i * step)
 
 func _pick_reward() -> void:
 	var got := []
@@ -1396,14 +1399,14 @@ func _reward_next(text: String) -> void:
 	_finish_ghost(text)
 
 func _draw_reward(f: Font) -> void:
-	draw_string(f, Vector2(76, 76), "한이 풀렸어요. 카드 3장을 받아요" if empty_jars <= 0 else "한이 풀렸어요. 카드 3장이나 봉인 중에 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
+	draw_string(f, Vector2(76, 76), "한이 풀렸어요. 카드 %d장을 받아요" % reward_opts.size() if empty_jars <= 0 else "한이 풀렸어요. 카드 %d장이나 봉인 중에 고르세요" % reward_opts.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
 	draw_string(f, Vector2(76, 108), "「%s」의 카드예요. 카드를 누르면 자세히 볼 수 있어요" % reward_from + ("" if empty_jars > 0 else ". 빈 항아리가 있으면 귀신을 봉인할 수도 있어요"), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), INK2)
 	for i in reward_opts.size():
 		_draw_big_card(f, reward_opts[i], Rect2(_reward_x(i), 140, 260, 266))
 	if empty_jars <= 0 or reward_opts.is_empty():
 		return
 	var who := _ghost_key(reward_from)
-	var r := Rect2(_reward_x(3), 140, 260, 266)
+	var r := Rect2(_reward_x(reward_opts.size()), 140, 260, 266)
 	draw_rect(r, Color(0.93, 0.87, 0.72))
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), Color(0.45, 0.28, 0.2))
 	draw_rect(r, INK, false, 2.0)
@@ -6367,7 +6370,7 @@ const HELP_R := Rect2(170, 40, 940, 640)
 const HELP := [
 	["이기는 법", [
 		["bar_hp", "쓰러트리기", "공격 카드로 귀신의 체력(빨간 막대)을 0으로 만들어요.\n항아리 조각을 얻어요."],
-		["bar_han", "한 풀기", "한 풀기 카드로 귀신의 한(보라 막대)을 0으로 만들어요.\n그 귀신의 카드 3장을 얻거나, 빈 항아리에 봉인해서 데리고 다녀요."],
+		["bar_han", "한 풀기", "한 풀기 카드로 귀신의 한(보라 막대)을 0으로 만들어요.\n그 귀신의 카드 2~3장을 얻거나, 빈 항아리에 봉인해서 데리고 다녀요."],
 		["me", "지는 때", "내 체력이 0이 되면 져요. 그러면 지도 맨 아래부터 다시 시작해요."],
 		["node_boss", "끝", "지도를 한 층씩 올라가서 맨 위 우두머리를 이기면 끝나요."],
 	]],
