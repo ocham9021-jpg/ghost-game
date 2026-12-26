@@ -30,64 +30,64 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 카드 설명 나누기"
+const VERSION := "12-26 카드 설명 말투"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
 # ---------- 카드 ----------
 # type: attack / soothe, kind: 공격 속성, method: 한 풀기 방법
 const BASE_CARDS := {
-	"salt":     {"name": "소금", "type": "attack", "kind": "원", "desc": "2~3칸 떨어진 귀신에게 피해 7", "short": "2~3칸 떨어진 귀신"},
-	"pat":      {"name": "팥 뿌리기", "type": "attack", "kind": "원", "desc": "2칸 안 귀신에게 피해 3. 그 귀신은 한 턴 못 움직임", "short": "2칸 안, 한 턴 못 움직이게"},
-	"water":    {"name": "성수", "type": "attack", "kind": "원", "desc": "2칸 안 귀신에게 피해 7. 귀신 둘레의 한 얼룩을 지움", "short": "2칸 안, 한 얼룩 지움"},
-	"arrow":    {"name": "하마야 화살", "type": "attack", "kind": "원", "desc": "곧은 한 줄로 4칸 안에 있는 귀신에게 피해 7", "short": "한 줄로 4칸 안"},
-	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "근", "desc": "바로 옆 귀신에게 피해 10", "short": "바로 옆 귀신"},
-	"bell":     {"name": "방울", "type": "attack", "kind": "근", "desc": "나를 둘러싼 6칸에 피해 3. 맞은 귀신을 밀어냄", "short": "내 둘레 6칸, 밀어냄", "instant": true},
+	"salt":     {"name": "소금", "type": "attack", "kind": "원", "desc": "사거리 2~3에 있는 귀신 하나에게 7의 피해를 입힙니다.", "short": "2~3칸 떨어진 귀신"},
+	"pat":      {"name": "팥 뿌리기", "type": "attack", "kind": "원", "desc": "사거리 1~2에 있는 귀신 하나에게 3의 피해를 입힙니다. 그 귀신은 한 턴 동안 움직이지 못합니다.", "short": "2칸 안, 한 턴 못 움직이게"},
+	"water":    {"name": "성수", "type": "attack", "kind": "원", "desc": "사거리 1~2에 있는 귀신 하나에게 7의 피해를 입힙니다. 귀신 둘레의 한 얼룩을 지웁니다.", "short": "2칸 안, 한 얼룩 지움"},
+	"arrow":    {"name": "하마야 화살", "type": "attack", "kind": "원", "desc": "곧은 한 줄로 사거리 1~4에 있는 귀신 하나에게 7의 피해를 입힙니다.", "short": "한 줄로 4칸 안"},
+	"peach":    {"name": "복숭아나무 가지", "type": "attack", "kind": "근", "desc": "사거리 1에 있는 귀신 하나에게 10의 피해를 입힙니다.", "short": "바로 옆 귀신"},
+	"bell":     {"name": "방울", "type": "attack", "kind": "근", "desc": "나를 둘러싼 6칸의 모든 귀신에게 3의 피해를 입히고 밀어냅니다.", "short": "내 둘레 6칸, 밀어냄", "instant": true},
 	# 방어 카드: guard 만큼 이번 턴에 맞는 피해를 줄임
-	"mirror":   {"name": "팔괘 거울", "type": "guard", "guard": 5, "desc": "방어 5. 이번 턴 공격을 다 막으면 귀신에게 피해 7", "short": "다 막으면 피해 7 되돌림", "instant": true, "act": 1, "han": 1},
-	"d_hat":    {"name": "고깔 쓰기", "type": "guard", "guard": 5, "desc": "방어 5. 이번 턴에 맞는 피해가 5 줄어듦", "short": "맞는 피해 5 줄임", "instant": true, "act": 1, "han": 0},
-	"d_screen": {"name": "병풍 치기", "type": "guard", "guard": 10, "desc": "방어 10. 이번 턴에 맞는 피해가 10 줄어듦", "short": "맞는 피해 10 줄임", "instant": true, "act": 1, "han": 2},
-	"d_totem":  {"name": "장승 세우기", "type": "guard", "guard": 5, "desc": "방어 5. 이번 턴에는 맞아도 나한테 감정이 안 쌓임", "short": "맞아도 감정이 안 쌓임", "instant": true, "act": 1, "han": 1},
-	"d_mask":   {"name": "탈 쓰기", "type": "guard", "guard": 3, "desc": "방어 3. 넋이 4 올라감", "short": "넋 +4", "instant": true, "act": 1, "han": 0},
-	"silver":   {"name": "은 단검", "type": "attack", "kind": "근", "desc": "바로 옆 귀신에게 피해 3. 그 귀신이 다음에 받는 피해가 1.5배", "short": "바로 옆, 다음 피해 1.5배"},
-	"talisman": {"name": "부적", "type": "attack", "kind": "진", "desc": "2칸 안의 칸에 붙여 둠. 귀신이 밟으면 피해 7 (판에 2장까지)", "short": "2칸 안, 밟으면 피해"},
-	"rope":     {"name": "금줄", "type": "attack", "kind": "진", "desc": "2칸 안의 칸에 묶어 둠. 3턴 동안 귀신이 못 지나감", "short": "2칸 안, 3턴 동안 길 막기"},
-	"incense":  {"name": "향로", "type": "soothe", "method": "달래기", "desc": "3칸 안 귀신의 한을 풂. 슬픔 귀신이면 운 +20%", "short": "3칸 안, 슬픔에 운 +20%"},
-	"lullaby":  {"name": "자장가", "type": "soothe", "method": "달래기", "desc": "2칸 안 귀신의 한을 풂. 어떤 귀신이든 운 +10%", "short": "2칸 안, 운 +10%"},
-	"soulbell": {"name": "넋 부르는 방울", "type": "soothe", "method": "사연 묻기", "desc": "2칸 안 귀신의 한을 풂. 억울 귀신이면 이번 공격 칸이 줄어듦", "short": "2칸 안, 억울을 약하게"},
-	"scissors": {"name": "무녀의 가위", "type": "soothe", "method": "타이르기", "desc": "바로 옆 귀신의 한을 풂. 집착 귀신이면 운 +20%, 한 턴 동안 못 쫓아옴", "short": "바로 옆, 집착에 운 +20%"},
-	"altar":    {"name": "제물상", "type": "soothe", "method": "아이템 주기", "desc": "2칸 안 귀신에게 아이템을 바쳐 한을 풂. 귀신이 찾던 물건이면 언제나 한 -10. 분노 귀신이면 한 턴 쉼", "short": "2칸 안, 아이템 바치기"},
-	"breath":   {"name": "숨 고르기", "type": "skill", "desc": "이번 턴에 쓸 한 토큰 +2", "short": "한 토큰 +2", "instant": true, "act": 1, "han": 0},
-	"cup":      {"name": "술잔", "type": "soothe", "method": "아이템 주기", "desc": "3칸 안 귀신의 한을 풂. 한이 줄어들면 이번 턴 한 토큰 +1", "short": "3칸 안, 되면 한 토큰 +1"},
+	"mirror":   {"name": "팔괘 거울", "type": "guard", "guard": 5, "desc": "방어를 5 얻습니다. 이번 턴 공격을 다 막으면 귀신에게 7의 피해를 입힙니다.", "short": "다 막으면 피해 7 되돌림", "instant": true, "act": 1, "han": 1},
+	"d_hat":    {"name": "고깔 쓰기", "type": "guard", "guard": 5, "desc": "방어를 5 얻습니다. 이번 턴에 받는 피해가 5 줄어듭니다.", "short": "맞는 피해 5 줄임", "instant": true, "act": 1, "han": 0},
+	"d_screen": {"name": "병풍 치기", "type": "guard", "guard": 10, "desc": "방어를 10 얻습니다. 이번 턴에 받는 피해가 10 줄어듭니다.", "short": "맞는 피해 10 줄임", "instant": true, "act": 1, "han": 2},
+	"d_totem":  {"name": "장승 세우기", "type": "guard", "guard": 5, "desc": "방어를 5 얻습니다. 이번 턴에는 맞아도 나에게 감정이 쌓이지 않습니다.", "short": "맞아도 감정이 안 쌓임", "instant": true, "act": 1, "han": 1},
+	"d_mask":   {"name": "탈 쓰기", "type": "guard", "guard": 3, "desc": "방어를 3 얻습니다. 넋이 4 올라갑니다.", "short": "넋 +4", "instant": true, "act": 1, "han": 0},
+	"silver":   {"name": "은 단검", "type": "attack", "kind": "근", "desc": "사거리 1에 있는 귀신 하나에게 3의 피해를 입힙니다. 그 귀신이 다음에 받는 피해가 1.5배가 됩니다.", "short": "바로 옆, 다음 피해 1.5배"},
+	"talisman": {"name": "부적", "type": "attack", "kind": "진", "desc": "사거리 1~2의 빈칸에 붙입니다. 밟은 귀신에게 7의 피해를 입힙니다. 판에 2장까지 붙일 수 있습니다.", "short": "2칸 안, 밟으면 피해"},
+	"rope":     {"name": "금줄", "type": "attack", "kind": "진", "desc": "사거리 1~2의 빈칸에 묶습니다. 3턴 동안 귀신이 지나가지 못합니다.", "short": "2칸 안, 3턴 동안 길 막기"},
+	"incense":  {"name": "향로", "type": "soothe", "method": "달래기", "desc": "사거리 1~3에 있는 귀신 하나의 한을 풉니다. 슬픔 귀신이면 운이 20% 올라갑니다.", "short": "3칸 안, 슬픔에 운 +20%"},
+	"lullaby":  {"name": "자장가", "type": "soothe", "method": "달래기", "desc": "사거리 1~2에 있는 귀신 하나의 한을 풉니다. 어떤 귀신이든 운이 10% 올라갑니다.", "short": "2칸 안, 운 +10%"},
+	"soulbell": {"name": "넋 부르는 방울", "type": "soothe", "method": "사연 묻기", "desc": "사거리 1~2에 있는 귀신 하나의 한을 풉니다. 억울 귀신이면 이번 공격 칸이 줄어듭니다.", "short": "2칸 안, 억울을 약하게"},
+	"scissors": {"name": "무녀의 가위", "type": "soothe", "method": "타이르기", "desc": "사거리 1에 있는 귀신 하나의 한을 풉니다. 집착 귀신이면 운이 20% 올라가고 한 턴 못 쫓아옵니다.", "short": "바로 옆, 집착에 운 +20%"},
+	"altar":    {"name": "제물상", "type": "soothe", "method": "아이템 주기", "desc": "사거리 1~2의 귀신 하나에게 아이템을 바쳐 한을 풉니다. 찾던 물건이면 한 -10, 분노 귀신이면 한 턴 쉽니다.", "short": "2칸 안, 아이템 바치기"},
+	"breath":   {"name": "숨 고르기", "type": "skill", "desc": "이번 턴에 쓸 한 토큰을 2개 얻습니다.", "short": "한 토큰 +2", "instant": true, "act": 1, "han": 0},
+	"cup":      {"name": "술잔", "type": "soothe", "method": "아이템 주기", "desc": "사거리 1~3에 있는 귀신 하나의 한을 풉니다. 한이 줄어들면 이번 턴에 쓸 한 토큰을 1개 얻습니다.", "short": "3칸 안, 되면 한 토큰 +1"},
 }
 # 귀신 카드: role 쌓기 / 터뜨리기 / 특수 (특수는 넋을 씀)
 const GHOST_CARDS := {
-	"g_flame":    {"name": "불길 부채", "role": "쌓기", "from": "불탄 부채", "type": "attack", "kind": "원", "desc": "2칸 안 귀신에게 피해 3. 분노를 2 쌓음", "short": "2칸 안, 분노 2"},
-	"b_ember":    {"name": "불씨 날리기", "role": "터뜨리기", "from": "불탄 부채", "type": "attack", "kind": "원", "desc": "3칸 안 귀신의 분노를 모두 터뜨려 화상으로 바꿈", "short": "3칸 안, 분노를 화상으로"},
-	"s_firewind": {"name": "불바람", "role": "특수", "from": "불탄 부채", "type": "attack", "kind": "원", "desc": "2칸 안 귀신을 2칸 밀어냄. 지나간 칸에 불이 남고, 밟으면 피해 3", "short": "2칸 밀고 지나간 칸에 불", "act": 1, "han": 0, "mind": 6},
-	"s_ash":      {"name": "잿더미", "role": "특수", "from": "불탄 부채", "type": "attack", "kind": "원", "desc": "2칸 안 귀신에게 피해 10. 화상이면 16", "short": "2칸 안, 화상이면 16", "act": 1, "han": 0, "mind": 8},
-	"a_rust":     {"name": "녹슨 날", "role": "쌓기", "from": "녹슨 가위", "type": "attack", "kind": "근", "desc": "바로 옆 귀신에게 피해 6. 분노를 1 쌓음", "short": "바로 옆, 분노 1"},
-	"g_fork":     {"name": "두 갈래", "role": "쌓기", "from": "녹슨 가위", "type": "attack", "kind": "원", "desc": "나를 사이에 둔 두 줄로 3칸씩 피해 6. 분노를 1 쌓음", "short": "두 줄 3칸씩, 분노 1"},
-	"b_snip":     {"name": "싹뚝", "role": "터뜨리기", "from": "녹슨 가위", "type": "attack", "kind": "근", "desc": "바로 옆 귀신에게 피해 3. 분노를 모두 터뜨려 화상으로 바꿈", "short": "바로 옆, 분노를 화상으로"},
-	"s_finish":   {"name": "마저 자르기", "role": "특수", "from": "녹슨 가위", "type": "attack", "kind": "근", "desc": "바로 옆 귀신에게 피해 10. 체력이 절반 아래면 16", "short": "바로 옆, 체력 절반 아래 16", "act": 1, "han": 0, "mind": 8},
-	"s_cutoff":   {"name": "잘라 내기", "role": "특수", "from": "녹슨 가위", "type": "skill", "desc": "3칸 안 귀신이 이번에 치는 칸을 절반으로 줄임", "short": "3칸 안, 치는 칸 절반", "act": 1, "han": 0, "mind": 6},
-	"g_rain":     {"name": "빗방울", "role": "쌓기", "from": "찢어진 우산", "type": "attack", "kind": "원", "desc": "2칸 안 귀신에게 피해 3을 두 번. 슬픔을 2 쌓음", "short": "2칸 안, 슬픔 2"},
-	"b_umbrella": {"name": "우산 펼치기", "role": "터뜨리기", "from": "찢어진 우산", "type": "skill", "desc": "나를 둘러싼 6칸의 귀신을 1칸 밀어냄. 슬픔을 모두 터뜨려 눈물로 바꿈", "short": "내 둘레, 슬픔을 눈물로", "instant": true, "act": 1, "han": 1},
-	"s_shower":   {"name": "소나기", "role": "특수", "from": "찢어진 우산", "type": "attack", "kind": "원", "desc": "3칸 안 귀신에게 피해 3을 세 번", "short": "3칸 안, 세 번 때림", "act": 1, "han": 0, "mind": 8},
-	"s_cover":    {"name": "비 가리기", "role": "특수", "from": "찢어진 우산", "type": "guard", "guard": 10, "desc": "방어 10. 이번 턴에 맞는 피해가 10 줄어듦", "short": "맞는 피해 10 줄임", "instant": true, "act": 1, "han": 0, "mind": 6},
-	"a_leak":     {"name": "새는 물", "role": "쌓기", "from": "금 간 항아리", "type": "attack", "kind": "진", "desc": "2칸 안의 빈칸에 물웅덩이를 만듦. 귀신이 밟으면 피해 3, 슬픔 2", "short": "2칸 안, 밟으면 슬픔 2"},
-	"b_pour":     {"name": "물동이 쏟기", "role": "터뜨리기", "from": "금 간 항아리", "type": "attack", "kind": "진", "desc": "한 줄로 3칸 안 귀신에게 피해 3. 슬픔을 모두 터뜨려 눈물로 바꿈", "short": "한 줄 3칸, 슬픔을 눈물로"},
-	"s_clear":    {"name": "맑은 물", "role": "특수", "from": "금 간 항아리", "type": "skill", "desc": "나한테 쌓인 감정을 모두 없앰", "short": "내 감정을 모두 없앰", "instant": true, "act": 1, "han": 0, "mind": 6},
-	"s_fill":     {"name": "가득 채우기", "role": "특수", "from": "금 간 항아리", "type": "skill", "desc": "다음에 쓰는 공격 카드의 피해가 2배", "short": "다음 공격 피해 2배", "instant": true, "act": 1, "han": 0, "mind": 8},
-	"a_thread":   {"name": "실 감기", "role": "쌓기", "from": "버려진 인형", "type": "attack", "kind": "원", "desc": "3칸 안 귀신에게 피해 3. 집착을 2 쌓음", "short": "3칸 안, 집착 2"},
-	"b_knot":     {"name": "매듭 조이기", "role": "터뜨리기", "from": "버려진 인형", "type": "attack", "kind": "진", "desc": "3칸 안 귀신을 1칸 끌어옴. 집착을 모두 터뜨려 얽힘으로 바꿈", "short": "3칸 안, 집착을 얽힘으로"},
-	"s_swap":     {"name": "바꿔치기", "role": "특수", "from": "버려진 인형", "type": "skill", "desc": "4칸 안 귀신과 자리를 바꿈. 귀신이 자기가 칠 칸에 서면 피해 7", "short": "4칸 안, 자리 바꾸기", "act": 1, "han": 0, "mind": 6},
-	"s_play":     {"name": "같이 놀자", "role": "특수", "from": "버려진 인형", "type": "attack", "kind": "진", "desc": "4칸 안 귀신을 내 바로 옆까지 끌어옴. 끌려온 칸마다 피해 3", "short": "4칸 안, 옆까지 끌어옴", "act": 1, "han": 0, "mind": 8},
-	"g_star":     {"name": "별 찌르기", "role": "쌓기", "from": "깨진 거울", "type": "attack", "kind": "원", "desc": "딱 2칸 떨어진 귀신에게 피해 7. 억울을 1 쌓음", "short": "딱 2칸, 억울 1"},
-	"g_far":      {"name": "바깥 고리", "role": "쌓기", "from": "깨진 거울", "type": "attack", "kind": "진", "desc": "딱 2칸 떨어진 귀신에게 피해 3. 1칸 밀어내고 억울을 2 쌓음", "short": "딱 2칸, 밀고 억울 2"},
-	"b_mirror":   {"name": "거울 깨기", "role": "터뜨리기", "from": "깨진 거울", "type": "attack", "kind": "원", "desc": "3칸 안 귀신에게 피해 3. 억울을 모두 터뜨려 업보로 바꿈", "short": "3칸 안, 억울을 업보로"},
-	"g_reflect":  {"name": "되비추기", "role": "특수", "from": "깨진 거울", "type": "skill", "desc": "이번 턴에 내가 맞으면 때린 귀신에게 피해 10", "short": "맞으면 피해 10 돌려줌", "instant": true, "act": 1, "han": 0, "mind": 8},
-	"s_look":     {"name": "비춰 보기", "role": "특수", "from": "깨진 거울", "type": "skill", "desc": "이 귀신에게 잘 통하는 한 풀기 방법을 하나 알려 줌", "short": "한 풀기 반응 하나 알기", "instant": true, "act": 1, "han": 0, "mind": 6},
+	"g_flame":    {"name": "불길 부채", "role": "쌓기", "from": "불탄 부채", "type": "attack", "kind": "원", "desc": "사거리 1~2에 있는 귀신 하나에게 3의 피해를 입힙니다. 분노를 2 쌓습니다.", "short": "2칸 안, 분노 2"},
+	"b_ember":    {"name": "불씨 날리기", "role": "터뜨리기", "from": "불탄 부채", "type": "attack", "kind": "원", "desc": "사거리 1~3에 있는 귀신 하나의 분노를 모두 터뜨려 화상으로 바꿉니다.", "short": "3칸 안, 분노를 화상으로"},
+	"s_firewind": {"name": "불바람", "role": "특수", "from": "불탄 부채", "type": "attack", "kind": "원", "desc": "사거리 1~2에 있는 귀신 하나를 2칸 밀어냅니다. 지나간 칸에 남은 불은 밟으면 3의 피해를 입힙니다.", "short": "2칸 밀고 지나간 칸에 불", "act": 1, "han": 0, "mind": 6},
+	"s_ash":      {"name": "잿더미", "role": "특수", "from": "불탄 부채", "type": "attack", "kind": "원", "desc": "사거리 1~2에 있는 귀신 하나에게 10의 피해를 입힙니다. 화상이 있으면 16의 피해를 입힙니다.", "short": "2칸 안, 화상이면 16", "act": 1, "han": 0, "mind": 8},
+	"a_rust":     {"name": "녹슨 날", "role": "쌓기", "from": "녹슨 가위", "type": "attack", "kind": "근", "desc": "사거리 1에 있는 귀신 하나에게 6의 피해를 입힙니다. 분노를 1 쌓습니다.", "short": "바로 옆, 분노 1"},
+	"g_fork":     {"name": "두 갈래", "role": "쌓기", "from": "녹슨 가위", "type": "attack", "kind": "원", "desc": "나를 사이에 둔 두 줄로 3칸씩, 모든 귀신에게 6의 피해를 입힙니다. 분노를 1 쌓습니다.", "short": "두 줄 3칸씩, 분노 1"},
+	"b_snip":     {"name": "싹뚝", "role": "터뜨리기", "from": "녹슨 가위", "type": "attack", "kind": "근", "desc": "사거리 1에 있는 귀신 하나에게 3의 피해를 입힙니다. 분노를 모두 터뜨려 화상으로 바꿉니다.", "short": "바로 옆, 분노를 화상으로"},
+	"s_finish":   {"name": "마저 자르기", "role": "특수", "from": "녹슨 가위", "type": "attack", "kind": "근", "desc": "사거리 1에 있는 귀신 하나에게 10의 피해를 입힙니다. 체력이 절반 아래면 16의 피해를 입힙니다.", "short": "바로 옆, 체력 절반 아래 16", "act": 1, "han": 0, "mind": 8},
+	"s_cutoff":   {"name": "잘라 내기", "role": "특수", "from": "녹슨 가위", "type": "skill", "desc": "사거리 1~3에 있는 귀신 하나가 이번 턴에 치는 칸을 절반으로 줄입니다.", "short": "3칸 안, 치는 칸 절반", "act": 1, "han": 0, "mind": 6},
+	"g_rain":     {"name": "빗방울", "role": "쌓기", "from": "찢어진 우산", "type": "attack", "kind": "원", "desc": "사거리 1~2에 있는 귀신 하나에게 3의 피해를 두 번 입힙니다. 슬픔을 2 쌓습니다.", "short": "2칸 안, 슬픔 2"},
+	"b_umbrella": {"name": "우산 펼치기", "role": "터뜨리기", "from": "찢어진 우산", "type": "skill", "desc": "나를 둘러싼 6칸의 모든 귀신을 1칸 밀어냅니다. 슬픔을 모두 터뜨려 눈물로 바꿉니다.", "short": "내 둘레, 슬픔을 눈물로", "instant": true, "act": 1, "han": 1},
+	"s_shower":   {"name": "소나기", "role": "특수", "from": "찢어진 우산", "type": "attack", "kind": "원", "desc": "사거리 1~3에 있는 귀신 하나에게 3의 피해를 세 번 입힙니다.", "short": "3칸 안, 세 번 때림", "act": 1, "han": 0, "mind": 8},
+	"s_cover":    {"name": "비 가리기", "role": "특수", "from": "찢어진 우산", "type": "guard", "guard": 10, "desc": "방어를 10 얻습니다. 이번 턴에 받는 피해가 10 줄어듭니다.", "short": "맞는 피해 10 줄임", "instant": true, "act": 1, "han": 0, "mind": 6},
+	"a_leak":     {"name": "새는 물", "role": "쌓기", "from": "금 간 항아리", "type": "attack", "kind": "진", "desc": "사거리 1~2의 빈칸에 물웅덩이를 만듭니다. 밟은 귀신에게 3의 피해를 입히고 슬픔을 2 쌓습니다.", "short": "2칸 안, 밟으면 슬픔 2"},
+	"b_pour":     {"name": "물동이 쏟기", "role": "터뜨리기", "from": "금 간 항아리", "type": "attack", "kind": "진", "desc": "한 줄로 사거리 1~3에 있는 모든 귀신에게 3의 피해를 입힙니다. 슬픔을 모두 터뜨려 눈물로 바꿉니다.", "short": "한 줄 3칸, 슬픔을 눈물로"},
+	"s_clear":    {"name": "맑은 물", "role": "특수", "from": "금 간 항아리", "type": "skill", "desc": "나에게 쌓인 감정을 모두 없앱니다.", "short": "내 감정을 모두 없앰", "instant": true, "act": 1, "han": 0, "mind": 6},
+	"s_fill":     {"name": "가득 채우기", "role": "특수", "from": "금 간 항아리", "type": "skill", "desc": "다음에 쓰는 공격 카드의 피해가 2배가 됩니다.", "short": "다음 공격 피해 2배", "instant": true, "act": 1, "han": 0, "mind": 8},
+	"a_thread":   {"name": "실 감기", "role": "쌓기", "from": "버려진 인형", "type": "attack", "kind": "원", "desc": "사거리 1~3에 있는 귀신 하나에게 3의 피해를 입힙니다. 집착을 2 쌓습니다.", "short": "3칸 안, 집착 2"},
+	"b_knot":     {"name": "매듭 조이기", "role": "터뜨리기", "from": "버려진 인형", "type": "attack", "kind": "진", "desc": "사거리 1~3에 있는 귀신 하나를 1칸 끌어옵니다. 집착을 모두 터뜨려 얽힘으로 바꿉니다.", "short": "3칸 안, 집착을 얽힘으로"},
+	"s_swap":     {"name": "바꿔치기", "role": "특수", "from": "버려진 인형", "type": "skill", "desc": "사거리 1~4에 있는 귀신 하나와 자리를 바꿉니다. 귀신이 자기가 칠 칸에 서면 7의 피해를 입습니다.", "short": "4칸 안, 자리 바꾸기", "act": 1, "han": 0, "mind": 6},
+	"s_play":     {"name": "같이 놀자", "role": "특수", "from": "버려진 인형", "type": "attack", "kind": "진", "desc": "사거리 1~4에 있는 귀신 하나를 내 바로 옆까지 끌어옵니다. 끌려온 칸마다 3의 피해를 입힙니다.", "short": "4칸 안, 옆까지 끌어옴", "act": 1, "han": 0, "mind": 8},
+	"g_star":     {"name": "별 찌르기", "role": "쌓기", "from": "깨진 거울", "type": "attack", "kind": "원", "desc": "사거리 2에 있는 귀신 하나에게 7의 피해를 입힙니다. 억울을 1 쌓습니다.", "short": "딱 2칸, 억울 1"},
+	"g_far":      {"name": "바깥 고리", "role": "쌓기", "from": "깨진 거울", "type": "attack", "kind": "진", "desc": "사거리 2에 있는 귀신 하나에게 3의 피해를 입히고 1칸 밀어냅니다. 억울을 2 쌓습니다.", "short": "딱 2칸, 밀고 억울 2"},
+	"b_mirror":   {"name": "거울 깨기", "role": "터뜨리기", "from": "깨진 거울", "type": "attack", "kind": "원", "desc": "사거리 1~3에 있는 귀신 하나에게 3의 피해를 입힙니다. 억울을 모두 터뜨려 업보로 바꿉니다.", "short": "3칸 안, 억울을 업보로"},
+	"g_reflect":  {"name": "되비추기", "role": "특수", "from": "깨진 거울", "type": "skill", "desc": "이번 턴에 내가 맞으면, 때린 귀신에게 10의 피해를 입힙니다.", "short": "맞으면 피해 10 돌려줌", "instant": true, "act": 1, "han": 0, "mind": 8},
+	"s_look":     {"name": "비춰 보기", "role": "특수", "from": "깨진 거울", "type": "skill", "desc": "이 귀신에게 잘 통하는 한 풀기 방법을 하나 알려 줍니다.", "short": "한 풀기 반응 하나 알기", "instant": true, "act": 1, "han": 0, "mind": 6},
 }
 const GHOST_CARD_ORDER := ["g_flame", "b_ember", "s_firewind", "s_ash", "a_rust", "g_fork", "b_snip", "s_finish", "s_cutoff", "g_rain", "b_umbrella", "s_shower", "s_cover",
 	"a_leak", "b_pour", "s_clear", "s_fill", "a_thread", "b_knot", "s_swap", "s_play", "g_star", "g_far", "b_mirror", "g_reflect", "s_look"]
@@ -534,7 +534,7 @@ func _draw_phone_battle(f: Font, sel: int, aim_id: String) -> void:
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 10)), _card_type_color(c))
 		var yy := 192.0
 		yy = _wrap(f, r.position.x + 14, yy, r.size.x - 28, c["name"], 26, INK)
-		yy = _wrap(f, r.position.x + 14, yy, r.size.x - 28, c["desc"], 21, INK)
+		yy = _wrap(f, r.position.x + 14, yy, r.size.x - 28, c["desc"], _fit_size(f, c["desc"], r.size.x - 28, 130.0, 21), INK)
 		if c["type"] in ["attack", "soothe"] and predict_text(aim_id) != "":
 			yy = _wrap(f, r.position.x + 14, yy + 2, r.size.x - 28, predict_text(aim_id), 19, _card_type_color(c))
 		if note_scene != aim_id:
@@ -651,7 +651,7 @@ func _draw_talk(f: Font) -> void:
 	if aim >= 0 and aim < hand.size():   # 고른 카드: 능력과 때리는 모습
 		var id: String = hand[aim]
 		y = _wrap(f, x, NOTE_R.position.y + 10, w, CARDS[id]["name"], 19, INK_RED)
-		y = _wrap(f, x, y - 4, w, CARDS[id]["desc"], 15, INK)
+		y = _wrap(f, x, y - 4, w, CARDS[id]["desc"], _fit_size(f, CARDS[id]["desc"], w, 88.0, 15), INK)
 		if CARDS[id]["type"] in ["attack", "soothe"] and predict_text(id) != "":
 			y = _wrap(f, x, y - 2, w, predict_text(id), 14, _card_type_color(CARDS[id]))
 		if note_scene != id:
@@ -4177,6 +4177,13 @@ func _draw_room(f: Font) -> void:
 			_draw_big_card(f, smith_got, Rect2(814, 352, 260, 266))
 	draw_string(f, Vector2(690, 322), info, HORIZONTAL_ALIGNMENT_LEFT, 520, fs(15), INK2)
 
+# 정해진 높이에 다 들어가는 가장 큰 글자 (컴퓨터 13, 폰 16보다 작아지지 않음)
+func _fit_size(f: Font, t: String, w: float, h: float, big: int) -> int:
+	var z := big
+	while z > (16 if phone else 13) and f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, w, z).y > h:
+		z -= 1
+	return z
+
 func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 	var c: Dictionary = CARDS[id]
 	var attack: bool = c["type"] == "attack"
@@ -4200,8 +4207,9 @@ func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 	if c.has("role"):
 		sub = c["role"] + " · " + (KIND_LABEL.get(c["kind"], "") + " · " if attack else "") + cost
 	draw_string(f, r.position + Vector2(14, top + (50 if phone else 48)), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, fs(14), strip)
-	draw_multiline_string(f, r.position + Vector2(14, top + 72), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, fs(15), 3, INK)
-	var dh := minf(f.get_multiline_string_size(c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, fs(15)).y, f.get_height(fs(15)) * 3.0)
+	var ds := _fit_size(f, c["desc"], r.size.x - 28, r.size.y - top - 60.0, fs(15))
+	draw_multiline_string(f, r.position + Vector2(14, top + 72), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, ds, -1, INK)
+	var dh := f.get_multiline_string_size(c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, ds).y
 	if top + 72.0 - fs(15) + dh < r.size.y - 10.0 - fs(14) + 4.0:   # 설명이 길면 글자가 겹치지 않게 뺌
 		draw_string(f, r.position + Vector2(14, r.size.y - 10), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(14), INK2)
 
@@ -4756,7 +4764,7 @@ func _power_text(c: Dictionary) -> String:
 	if power_cache.has(d):
 		return power_cache[d]
 	var out := "피해 0" if c["type"] == "attack" else ""
-	var re := RegEx.create_from_string("피해 (\\d+)(?!\\d|배|\\.\\d)")
+	var re := RegEx.create_from_string("(\\d+)의 피해")
 	var m := re.search(d)
 	if m != null:
 		out = "피해 " + m.get_string(1)
@@ -4764,10 +4772,10 @@ func _power_text(c: Dictionary) -> String:
 			out += "×2"
 		elif "세 번" in d:
 			out += "×3"
-		var up := RegEx.create_from_string("(?:화상이면|아래면) (\\d+)").search(d)
+		var up := RegEx.create_from_string("(?:있으면|아래면) (\\d+)").search(d)
 		if up != null:
 			out += "~" + up.get_string(1)
-		if "칸마다 피해" in d:
+		if "칸마다 " in d:
 			out = "칸마다 " + m.get_string(1)
 	power_cache[d] = out
 	return out
