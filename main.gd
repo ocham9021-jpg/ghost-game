@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 카드 설명 말투"
+const VERSION := "12-26 다시 뽑기, 명상 한"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -211,6 +211,7 @@ const RELICS := {
 }
 var action_tokens := ACTION_PER_TURN
 var han_tokens := 3
+var calm_han := 0                    # 명상으로 받은 한 (그 싸움에서 쓸 때까지 남음)
 var items: Array = []             # 가진 물건 (제물상에 올림). 다음 싸움에도 갖고 있음
 var things := {}                 # 싸움판에 놓인 물건: 칸 -> 이름
 var item_pick := 0
@@ -1250,6 +1251,8 @@ func _start_battle() -> void:
 	action_tokens = action_max
 	next_turn_han = 0
 	han_tokens = HAN_BASE + first_turn_han_mod + (2 if "낡은 염주" in relics else 0)
+	calm_han = maxi(0, first_turn_han_mod)
+	redo = {}
 	first_turn_han_mod = 0
 	if "향 주머니" in relics:
 		han_tokens += 1
@@ -1644,6 +1647,41 @@ func _soothe(id: String) -> bool:
 		head = "%s [%s] → 귀신이 찾던 물건이에요! " % [CARDS[id]["name"], it]
 	elif id == "altar":
 		head = "%s [%s] → 찾던 물건은 아니에요. " % [CARDS[id]["name"], it]
+	redo = {}
+	if v >= 0 and id != "altar":   # 잘 안 풀렸으면 한 번 다시 뽑을 수 있음. 되돌릴 수 있게 지금 모습을 적어 둠
+		redo = {"id": id, "r": r, "c": c, "extra": extra, "mind": mind, "cur": cur, "snap": {}}
+		for k in FOE_VARS:
+			var val = get(k)
+			redo["snap"][k] = val.duplicate(true) if k != "g" and (val is Array or val is Dictionary) else val
+	_soothe_result(id, v, head, extra)
+	if not redo.is_empty() and _can_redo():
+		_teach("다시 뽑기", "한이 안 풀렸을 때 한 토큰 %d개와 넋 %d을(를) 바치면 한 번 다시 뽑을 수 있어요. 다른 행동을 하면 지금 결과로 정해져요" % [REDO_HAN, REDO_MIND])
+	return true
+
+const REDO_HAN := 1
+const REDO_MIND := 4
+var redo := {}                       # 다시 뽑을 수 있는 한 풀기 (없으면 빈칸)
+
+func _can_redo() -> bool:
+	return not redo.is_empty() and mode == "battle" and not game_over and han_tokens >= REDO_HAN and int(redo["mind"]) > -20
+
+func _on_redo() -> void:
+	if show_t >= 0.0 or not _can_redo():
+		return
+	var rd := redo
+	redo = {}
+	_use_foe(int(rd["cur"]))
+	for k in FOE_VARS:
+		set(k, rd["snap"][k])
+	mind = int(rd["mind"])
+	han_tokens -= REDO_HAN
+	_mind_add(-REDO_MIND)
+	_soothe_result(rd["id"], roll_outcome(rd["r"], int(rd["c"])), "다시 뽑기 → ", rd["extra"])
+	battle_log.append("%d턴 나: %s %s" % [turn, CARDS[rd["id"]]["name"], message])
+	if mode == "battle":
+		_build_battle_ui()
+
+func _soothe_result(id: String, v: int, head: String, extra: String) -> void:
 	han_gauge = mini(han_gauge + v, han_max)
 	var gp := hex_to_pixel(ghost) + Vector2(-34, -40)
 	if v < 0:
@@ -1679,7 +1717,6 @@ func _soothe(id: String) -> bool:
 		message += " (무당 부채: 다음 턴 한 +1)"
 	if han_gauge <= 0:
 		_foe_freed()
-	return true
 
 # ================= 귀신 =================
 func _toward_player() -> Vector2i:
@@ -2473,6 +2510,7 @@ func _play_card(idx: int, h: Vector2i) -> void:
 	if not can_afford(id):
 		message = "토큰이 모자라요"
 		return
+	redo = {}
 	hit_card = id
 	hit_card_f = Engine.get_process_frames()
 	if CARDS[id]["type"] == "attack":
@@ -2672,7 +2710,10 @@ func _build_battle_ui() -> void:
 		tb.modulate = Color(0.6, 1.0, 0.92)
 	if aim >= 0 and aim < hand.size() and note_scene != hand[aim]:   # 때리는 모습은 한 번 더 눌러야 나옴
 		_btn(_scene_word(hand[aim]), Vector2(14 - ox, 466) if phone else Vector2(NOTE_R.position.x + 16, NOTE_R.end.y - 58), Vector2(294 + ox, 48) if phone else Vector2(NOTE_R.size.x - 32, 40), _note_show.bind(hand[aim]))
-	if not phone and aim < 0:
+	var can_redo := aim < 0 and _can_redo()
+	if can_redo:
+		_btn("다시 뽑기 (한 %d · 넋 %d)" % [REDO_HAN, REDO_MIND], Vector2(14 - ox, 466) if phone else Vector2(NOTE_R.position.x + 16, NOTE_R.end.y - 58), Vector2(294 + ox, 48) if phone else Vector2(NOTE_R.size.x - 32, 40), _on_redo).modulate = Color(1.2, 0.95, 1.3)
+	if not phone and aim < 0 and not can_redo:
 		_btn("접기" if log_open else "기록 보기", Vector2(NOTE_R.end.x - 116, NOTE_R.end.y - 48), Vector2(100, 34), _on_log)
 	for bi in range(first, ui.get_child_count()):
 		var pb: Button = ui.get_child(bi)
@@ -2778,6 +2819,7 @@ func _on_card(i: int) -> void:
 func _on_end_turn() -> void:
 	if show_t >= 0.0:
 		return
+	redo = {}
 	aim = -1
 	info_on = ""
 	jar_sel = -1
@@ -2820,7 +2862,9 @@ func _end_turn_rest(pre: String) -> void:
 		# 슬더스 방식: 매 턴 꽉 채우고, 남은 건 사라짐
 		var bt := turn - battle_turn0 + 1
 		action_tokens = action_max + (1 if "방울 끈" in relics and bt % 2 == 0 else 0)
-		han_tokens = HAN_BASE + next_turn_han + (1 if "향 주머니" in relics and bt % 2 == 1 else 0)
+		# 매 턴 받는 한을 먼저 쓴 셈 치고, 남은 것 중 명상 한만 다음 턴으로 넘어감
+		calm_han = clampi(han_tokens, 0, calm_han)
+		han_tokens = HAN_BASE + calm_han + next_turn_han + (1 if "향 주머니" in relics and bt % 2 == 1 else 0)
 		next_turn_han = 0
 		# 남은 패는 전부 버리고 새로 뽑기
 		discard.append_array(hand)
@@ -2985,6 +3029,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_build_battle_ui()
 
 func _walk(h: Vector2i) -> void:
+	redo = {}
 	battle_log.append("%d턴 나: %s → %s 이동" % [turn, tile_name(player), tile_name(h)])
 	player = h
 	if free_move > 0:
@@ -3861,7 +3906,7 @@ func _open_rest() -> void:
 	room_text = "조용한 정자예요. 한 가지만 할 수 있어요."
 	_room_buttons([
 		["쉬기: 체력 +10 (최대 %d)" % HP_MAX, _rest_choice.bind("hp")],
-		["명상: 다음 싸움 첫 턴 한 토큰 +2", _rest_choice.bind("han")],
+		["명상: 다음 싸움에서 한 토큰 +2 (쓸 때까지 남음)", _rest_choice.bind("han")],
 		["항아리 굽기: 조각 %d개로 빈 항아리 (지금 %d개)" % [SHARD_NEED, shards], _rest_choice.bind("jar"), shards < SHARD_NEED],
 	])
 
@@ -3875,7 +3920,7 @@ func _rest_choice(c: String) -> void:
 		message = "조각을 이어 붙여 빈 항아리를 구웠어요"
 	else:
 		first_turn_han_mod += 2
-		message = "마음을 가다듬었어요. 다음 싸움 첫 턴 한 토큰 +2"
+		message = "마음을 가다듬었어요. 다음 싸움에서 한 토큰 2개를 더 써요 (쓸 때까지 남아요)"
 	_show_map()
 
 # ---------- 버려진 집 ----------
@@ -5060,6 +5105,7 @@ func _mind_add(d: int) -> void:
 func _on_trance() -> void:
 	if mind < 20:
 		return
+	redo = {}
 	han_tokens += 2
 	trance = true
 	mind = 5
@@ -5551,6 +5597,7 @@ func _on_jar(i: int) -> void:
 		return
 	if game_over or i >= bjars.size():
 		return
+	redo = {}
 	aim = -1
 	var j: Dictionary = bjars[i]
 	if j["used"]:
@@ -6153,10 +6200,18 @@ func _token(ci: CanvasItem, f: Font, id: String, c: Vector2, tx: String, small: 
 	ci.draw_string(f, at, tx, HORIZONTAL_ALIGNMENT_CENTER, 40, fz, Color(1, 1, 1))
 const TOKEN_NUM := {"t_act": Vector2(0, 7), "t_han": Vector2(0, 11)}   # 숫자를 그림의 가운데 빈 곳으로 옮기는 값
 
+func _han_note() -> String:
+	var out := []
+	if mini(calm_han, han_tokens) > 0:
+		out.append("명상 %d" % mini(calm_han, han_tokens))
+	if next_turn_han > 0:
+		out.append("다음 턴 +%d" % next_turn_han)
+	return " · ".join(PackedStringArray(out))
+
 func _draw_orbs(f: Font) -> void:
 	var y := 596.0 if not phone else 141.0
 	var x := 42.0 if not phone else 38.0 - ox
-	for o in [[str(action_tokens), "행동", Color(0.36, 0.85, 0.46), "공짜 이동 %d" % free_move if free_move > 0 else ""], [str(han_tokens), "한", Color(0.72, 0.48, 1.0), "다음 턴 +%d" % next_turn_han if next_turn_han > 0 else ""]]:
+	for o in [[str(action_tokens), "행동", Color(0.36, 0.85, 0.46), "공짜 이동 %d" % free_move if free_move > 0 else ""], [str(han_tokens), "한", Color(0.72, 0.48, 1.0), _han_note()]]:
 		_token(self, f, "t_act" if o[1] == "행동" else "t_han", Vector2(x, y), o[0], false)
 		draw_string(f, Vector2(x + 36, y + (-1 if o[3] != "" else 7)), o[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if not phone else 22, Color(1, 1, 1))
 		if o[3] != "":
@@ -6289,7 +6344,7 @@ const HELP := [
 	]],
 	["한 턴에 하는 일", [
 		["orb_act", "행동 토큰", "카드를 한 장 쓰거나 1칸 움직일 때 1개 써요. 턴마다 첫 이동 1칸은 공짜예요."],
-		["orb_han", "한 토큰", "공격 카드를 쓸 때 1개 더 써요. 카드 왼쪽 위 숫자가 드는 토큰이에요."],
+		["orb_han", "한 토큰", "공격 카드를 쓸 때 1개 더 써요. 카드 왼쪽 위 숫자가 드는 토큰이에요. 남은 한은 턴이 끝나면 사라지지만, 명상으로 받은 한은 쓸 때까지 남아요."],
 		["mark_danger", "빨간 칸", "내가 턴을 끝내면 귀신이 치는 칸이에요. 그 칸에서 벗어나면 안 맞아요."],
 		["deck", "턴 끝", "귀신이 움직이고 공격해요. 그다음 토큰이 다시 차고, 손패는 새로 4장을 뽑아요. 안 쓴 토큰과 카드는 사라져요."],
 	]],
@@ -6301,7 +6356,7 @@ const HELP := [
 	]],
 	["한 풀기와 약점", [
 		["soothe", "한 풀기", "달래기, 사연 묻기, 타이르기, 아이템 주기가 있어요. 귀신마다 잘 통하는 방법이 달라요. 한 번 써 보면 좋음, 보통, 나쁨을 알 수 있어요."],
-		["luck", "운", "한 풀기 결과는 한 -10, -5, 0, +10, +15 가운데 하나예요. 운 +20%는 결과가 한 단계 좋아질 확률이 20%라는 뜻이에요."],
+		["luck", "운", "한 풀기 결과는 한 -10, -5, 0, +10, +15 가운데 하나예요. 운 +20%는 결과가 한 단계 좋아질 확률이 20%라는 뜻이에요. 안 풀렸을 때 한 1개와 넋 4를 바치면 한 번 다시 뽑아요."],
 		["kind", "원 · 근 · 진", "원(遠)은 멀리서, 근(近)은 가까이서, 진(陣)은 칸을 이용하는 공격이에요. 약점이면 피해 1.25배, 강하면 0.75배예요."],
 		["mind", "넋", "한이 잘 풀리면 오르고, 거꾸로 쌓이면 내려가요. +20이면 한 토큰과 공격이 세지는 접신, -20이면 귀신이 나를 1칸 끌고 가는 빙의예요."],
 	]],
