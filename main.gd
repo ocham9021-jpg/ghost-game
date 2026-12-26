@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 상태 이상 뜻 보기"
+const VERSION := "12-26 상태 이상 50"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1491,7 +1491,6 @@ func hit_ghost(kind: String, base: float) -> void:
 	dmg = roundf(dmg)
 	if _st("녹") > 0:
 		dmg += _st("녹")
-		_st_use("녹")
 	ghost_hp -= dmg
 	var word := "보통"
 	var fcol := Color(1, 1, 1)
@@ -1515,7 +1514,6 @@ func hit_ghost(kind: String, base: float) -> void:
 	# 눈물: 맞을 때마다 한이 줄어듦 (인연 「장마」면 두 배)
 	if _st("눈물") > 0:
 		var tn := _st("눈물") * (2 if _bond("슬픔") else 1)
-		_st_use("눈물")
 		han_gauge = maxi(han_gauge - tn, 0)
 		_float("한 -%d 눈물" % tn, hex_to_pixel(ghost) + Vector2(6, -58), EMO_COL["눈물"])
 		message += " 눈물로 한 -%d" % tn
@@ -2285,6 +2283,8 @@ func _ghost_moves() -> void:
 	_minions_turn()
 	if mode != "battle" or game_over:
 		return
+	for i in _foe_ids():
+		_fade_all(_foe(i, "st"))   # 다음 공격을 정하기 전에 줄여서 화면 숫자와 맞춤
 	_plan_all()
 
 # 둘일 때 기록의 "귀신:"을 그 귀신 이름으로
@@ -2338,7 +2338,6 @@ func _foe_attack(already_hit: bool) -> String:
 			_mind_add(-4)
 			if int(my_st.get("눈물", 0)) > 0:
 				_mind_add(-int(my_st["눈물"]))
-				_my_use("눈물")
 			_fx("hurt", hex_to_pixel(player) + Vector2(-12, 6), 1.36)
 			if "거울" in str(g["name"]):
 				# 거울 귀신: 유리가 와장창 깨지는 느낌 (얼음 상자가 보이는 앞부분은 건너뜀)
@@ -2395,14 +2394,11 @@ func _foe_attack(already_hit: bool) -> String:
 			message = am + " 귀신이 자기 공격에 맞았어요!"
 	if danger.is_empty() or not _alive():
 		return res
-	if _st("먹물") > 0:
-		_st_use("먹물")
 	var kn := _st("업보")
 	if kn > 0:
 		var km := message
 		var at := ghost
 		var spread := _bond("억울")
-		_st_use("업보")
 		_hurt_foe(kn, "업보")
 		if spread and mode == "battle" and not game_over:
 			for i in _foe_ids():
@@ -5103,7 +5099,7 @@ func _draw_kw() -> void:
 		if ST_ME.has(k):
 			lines.append([("나에게 있으면: " if ST_FOE.has(k) else "") + ST_ME[k], Color(1, 1, 1)])
 		if k != "방어":
-			lines.append(["효과가 날 때마다 숫자가 1씩 줄어요", Color(0.85, 0.83, 0.8)])
+			lines.append(["%d까지 쌓이고, 턴이 끝날 때마다 3분의 1씩 줄어요" % ST_MAX if k != "낙인" else "낙인이 있는 동안에는 낙인만 3분의 1씩 줄어요", Color(0.85, 0.83, 0.8)])
 	var side := mode == "battle" and card_view == ""   # 싸움 중에는 판을 안 가리게 왼쪽 쪽지 폭에 맞춤
 	var w := 380.0 if not phone else 470.0
 	if side:
@@ -5132,17 +5128,18 @@ func _draw_kw() -> void:
 		yy += f.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 40, z).y + 6
 
 # ================= 감정과 상태 이상 =================
-# 감정은 쌓이기만 하고(5까지), 터뜨리면 상태 이상 숫자가 됨. 효과가 날 때마다 숫자가 1씩 줄어듦
+# 감정은 쌓이기만 하고(50까지), 터뜨리면 상태 이상 숫자가 됨. 상태 이상은 턴이 끝날 때마다 3분의 1씩 줄어듦
 const HP_MAX := 25
 const HIT_DMG := 5
 const REFLECT_DMG := 2      # 거울이 원(遠) 공격을 되돌릴 때
-const EMO_MAX := 5
+const EMO_MAX := 50         # 감정
+const ST_MAX := 50          # 상태 이상
 const EMO_ST := {"분노": "화상", "집착": "얽힘", "슬픔": "눈물", "억울": "업보"}
 const EMO_COL := {"분노": Color(0.95, 0.42, 0.3), "집착": Color(0.78, 0.52, 1.0), "슬픔": Color(0.45, 0.72, 1.0), "억울": Color(0.95, 0.93, 0.85),
 	"화상": Color(1.0, 0.5, 0.25), "얽힘": Color(0.78, 0.52, 1.0), "눈물": Color(0.45, 0.75, 1.0), "업보": Color(0.97, 0.95, 0.88),
 	"녹": Color(0.85, 0.58, 0.35), "먹물": Color(0.62, 0.64, 0.75), "낙인": Color(1.0, 0.82, 0.3), "방어": Color(0.4, 0.9, 0.78)}
 const ST_FOE := {"화상": "턴이 끝날 때 귀신이 숫자만큼 피해", "얽힘": "귀신이 움직이면 숫자만큼 피해 (한 턴에 한 번)", "눈물": "귀신이 맞을 때마다 한이 숫자만큼 줄어듦",
-	"업보": "귀신이 공격하면 귀신도 숫자만큼 피해", "녹": "귀신이 맞는 피해가 숫자만큼 늘어남", "먹물": "귀신이 치는 칸이 숫자만큼 줄어듦", "낙인": "다른 상태 이상 대신 낙인 숫자가 줄어서 오래감"}
+	"업보": "귀신이 공격하면 귀신도 숫자만큼 피해", "녹": "귀신이 맞는 피해가 숫자만큼 늘어남", "먹물": "귀신이 치는 칸이 숫자만큼 줄어듦", "낙인": "있는 동안 다른 상태 이상이 안 줄어듦"}
 const ST_ME := {"화상": "턴이 끝날 때 내가 숫자만큼 피해", "얽힘": "내가 움직이면 숫자만큼 피해 (한 턴에 한 번)", "눈물": "내가 맞을 때 넋이 숫자만큼 줄어듦", "업보": "내가 공격 카드를 쓰면 나도 숫자만큼 피해", "방어": "이번 턴에 맞는 피해를 숫자만큼 줄임"}
 
 # 지금 귀신
@@ -5188,16 +5185,19 @@ func _emo_add(k: String, n: int) -> void:
 func _st_add(k: String, n: int) -> void:
 	if foe_end != "" or n <= 0:
 		return
-	st[k] = mini(_st(k) + n, 9)
+	st[k] = mini(_st(k) + n, ST_MAX)
 	_float("%s %d" % [k, st[k]], hex_to_pixel(ghost) + Vector2(-26, -66), EMO_COL[k])
-	_teach("적" + k, "%s: %s. 효과가 날 때마다 숫자가 1씩 줄어요" % [k, ST_FOE[k]])
+	_teach("적" + k, "%s: %s. 턴이 끝날 때마다 3분의 1씩 줄어요" % [k, ST_FOE[k]])
 
-# 효과가 한 번 났으니 1 줄이기 (낙인이 있으면 낙인이 대신 줄어듦)
-func _st_use(k: String) -> void:
-	var t := "낙인" if k != "낙인" and _st("낙인") > 0 else k
-	st[t] = _st(t) - 1
-	if st[t] <= 0:
-		st.erase(t)
+# 턴이 끝날 때 3분의 1이 줄어듦 (반올림, 1은 없어짐)
+func _fade(n: int) -> int:
+	return 0 if n <= 1 else n - roundi(n / 3.0)
+
+func _fade_all(d: Dictionary) -> void:
+	for k in (["낙인"] if int(d.get("낙인", 0)) > 0 else d.keys()):   # 낙인이 있으면 낙인만 줄고 나머지는 그대로
+		d[k] = _fade(int(d[k]))
+		if d[k] <= 0:
+			d.erase(k)
 
 # 쌓인 감정을 모두 상태 이상으로
 func _burst(k: String) -> int:
@@ -5220,15 +5220,10 @@ func _my_burst(k: String) -> int:
 		return 0
 	my_emo.erase(k)
 	var s: String = EMO_ST[k]
-	my_st[s] = mini(int(my_st.get(s, 0)) + n, 9)
+	my_st[s] = mini(int(my_st.get(s, 0)) + n, ST_MAX)
 	_float("%s %d!" % [s, my_st[s]], hex_to_pixel(player) + Vector2(-26, -66), EMO_COL[s])
 	_teach("나" + s, "쌓인 감정이 터져서 상태 이상 「%s」에 걸렸어요. %s" % [s, ST_ME[s]])
 	return n
-
-func _my_use(k: String) -> void:
-	my_st[k] = int(my_st.get(k, 0)) - 1
-	if my_st[k] <= 0:
-		my_st.erase(k)
 
 # 상태 이상 피해 (약점·녹·눈물과 상관없음)
 func _hurt_foe(n: int, why: String) -> void:
@@ -5352,7 +5347,6 @@ func _i_moved() -> void:
 	var n := int(my_st.get("얽힘", 0))
 	if n > 0 and not tangle_me:
 		tangle_me = true
-		_my_use("얽힘")
 		_hurt_me(n, "얽힘")
 
 # 턴을 끝낼 때 화상
@@ -5366,7 +5360,6 @@ func _burn_all() -> String:
 			continue
 		if _bond("분노"):
 			_st_add("녹", 1)
-		_st_use("화상")
 		_hurt_foe(n, "화상")
 		out += "%s 화상 피해 %d. " % [_who(), n]
 		if mode != "battle" or game_over:
@@ -5376,9 +5369,9 @@ func _burn_all() -> String:
 	_fix_active()
 	var mn := int(my_st.get("화상", 0))
 	if mn > 0:
-		_my_use("화상")
 		_hurt_me(mn, "화상")
 		out += "나도 화상 피해 %d. " % mn
+	_fade_all(my_st)
 	return out
 
 # ---------- 귀신이 움직였을 때 ----------
@@ -5415,7 +5408,6 @@ func _tangle() -> void:
 	if n <= 0 or tangled or not _alive():
 		return
 	tangled = true
-	_st_use("얽힘")
 	_hurt_foe(n, "얽힘")
 
 func _open_for_foe(h: Vector2i) -> bool:
@@ -5513,7 +5505,6 @@ func _after_card() -> void:
 		_use_foe(me)
 		var n := int(my_st.get("업보", 0))
 		if n > 0:
-			_my_use("업보")
 			_hurt_me(n, "업보")
 	attacked = true
 	hit_set.clear()
@@ -6273,17 +6264,27 @@ func _small_chips(f: Font, mid_x: float, y: float, em: Dictionary, stt: Dictiona
 		for k in part:
 			if int(part[k]) > 0:
 				ks.append([k, int(part[k])])
-	var more := ks.size() - 3
-	if more > 0:
-		ks = ks.slice(0, 3)
-	var step := 30.0 if not phone else 34.0
-	var x := mid_x - (ks.size() + (1 if more > 0 else 0)) * step / 2.0
+	# 숫자가 두 자리면 자리를 넓게 잡고, 칸 폭을 넘으면 +몇 개로 줄임
+	var z := 15 if not phone else 19
+	var base := 30.0 if not phone else 34.0
+	var steps := []
+	var wide := 0.0
 	for k in ks:
+		var one := maxf(base, 17.0 + f.get_string_size(str(k[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, z).x + 1.0)
+		if steps.size() == 3 or wide + one > base * 3.0:
+			break
+		steps.append(one)
+		wide += one
+	var more := ks.size() - steps.size()
+	ks = ks.slice(0, steps.size())
+	var x := mid_x - (wide + (base if more > 0 else 0.0)) / 2.0
+	for i in ks.size():
+		var k: Array = ks[i]
 		_draw_small(String(ST_ART[k[0]]), Vector2(x + 13, y + 12), 0.85 if EMO_ST.has(k[0]) else 1.0)
 		var at := Vector2(x + 17, y + 25)
-		draw_string_outline(f, at, str(k[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if not phone else 19, 6, Color(0.08, 0.06, 0.08))
-		draw_string(f, at, str(k[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if not phone else 19, Color(1, 1, 1))
-		x += step
+		draw_string_outline(f, at, str(k[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, z, 6, Color(0.08, 0.06, 0.08))
+		draw_string(f, at, str(k[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, z, Color(1, 1, 1))
+		x += steps[i]
 	if more > 0:
 		var at2 := Vector2(x + 2, y + 18)
 		draw_string_outline(f, at2, "+%d" % more, HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if not phone else 19, 6, Color(0.08, 0.06, 0.08))
@@ -6514,7 +6515,7 @@ const HELP := [
 	["감정과 상태 이상", [
 		["emo", "감정", "쌓기 카드로 귀신에게 감정을 쌓아요. 쌓여 있기만 하면 아프지 않아요."],
 		["burst", "터뜨리기", "터뜨리기 카드를 쓰면 쌓인 감정이 상태 이상으로 바뀌어요.\n분노 → 화상,  집착 → 얽힘,  슬픔 → 눈물,  억울 → 업보"],
-		["burn", "상태 이상", "숫자만큼 효과가 나고, 날 때마다 숫자가 1씩 줄어요. 아이콘에 마우스를 올리거나 누르면 뜻이 나와요."],
+		["burn", "상태 이상", "숫자만큼 효과가 나고, 턴이 끝날 때마다 3분의 1씩 줄어요. 아이콘에 마우스를 올리거나 누르면 뜻이 나와요."],
 		["i_charge", "나도 조심", "귀신한테 맞으면 나한테도 감정이 쌓여요. 노란 칸이 터질 때 맞으면 내 감정도 상태 이상이 돼요."],
 	]],
 	["한 풀기와 약점", [
