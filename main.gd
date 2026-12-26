@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 기술 그림"
+const VERSION := "12-26 토큰·제물상"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -56,7 +56,7 @@ const BASE_CARDS := {
 	"lullaby":  {"name": "자장가", "type": "soothe", "method": "달래기", "desc": "2칸 안 귀신의 한을 풂. 어떤 귀신이든 운 +10%", "short": "2칸 안, 운 +10%"},
 	"soulbell": {"name": "넋 부르는 방울", "type": "soothe", "method": "사연 묻기", "desc": "2칸 안 귀신의 한을 풂. 억울 귀신이면 이번 공격 칸이 줄어듦", "short": "2칸 안, 억울을 약하게"},
 	"scissors": {"name": "무녀의 가위", "type": "soothe", "method": "타이르기", "desc": "바로 옆 귀신의 한을 풂. 집착 귀신이면 운 +20%, 한 턴 동안 못 쫓아옴", "short": "바로 옆, 집착에 운 +20%"},
-	"altar":    {"name": "제물상", "type": "soothe", "method": "아이템 주기", "desc": "2칸 안 귀신에게 아이템을 바쳐 한을 풂. 분노 귀신이면 한 턴 쉼", "short": "2칸 안, 아이템 바치기"},
+	"altar":    {"name": "제물상", "type": "soothe", "method": "아이템 주기", "desc": "2칸 안 귀신에게 아이템을 바쳐 한을 풂. 귀신이 찾던 물건이면 언제나 한 -10. 분노 귀신이면 한 턴 쉼", "short": "2칸 안, 아이템 바치기"},
 	"breath":   {"name": "숨 고르기", "type": "skill", "desc": "이번 턴에 쓸 한 토큰 +2", "short": "한 토큰 +2", "instant": true, "act": 1, "han": 0},
 	"cup":      {"name": "술잔", "type": "soothe", "method": "아이템 주기", "desc": "3칸 안 귀신의 한을 풂. 한이 줄어들면 이번 턴 한 토큰 +1", "short": "3칸 안, 되면 한 토큰 +1"},
 }
@@ -1585,6 +1585,9 @@ func roll_outcome(r: String, luck: int) -> int:
 
 func _soothe(id: String) -> bool:
 	var m: String = CARDS[id]["method"]
+	if id == "altar" and items.is_empty():
+		message = "제물상에 올릴 아이템이 없어요. 싸움판에서 주워 오세요"
+		return false
 	if boost and han_tokens < 1:
 		message = "+20%를 쓰려면 한 토큰이 필요해요"
 		return false
@@ -1595,8 +1598,10 @@ func _soothe(id: String) -> bool:
 		han_tokens -= 1
 		boost = false
 	var it := ""
+	var wanted := false
 	if id == "altar":
 		it = current_item()
+		wanted = it == String(g["item"])
 		items.erase(it)
 	if not mugarok.has(g["name"]):
 		mugarok[g["name"]] = {}
@@ -1619,6 +1624,11 @@ func _soothe(id: String) -> bool:
 		extra = " 귀신이 한 턴 쉬어요."
 	var head := "%s(%s)%s 점사: %s, 운 %+d%% → " % [CARDS[id]["name"], m, (" [" + it + "]") if it != "" else "", r, c]
 	var v := roll_outcome(r, c)
+	if wanted:   # 귀신이 찾던 물건이면 언제나 크게 풀림
+		v = OUTCOMES[0]
+		head = "%s [%s] → 귀신이 찾던 물건이에요! " % [CARDS[id]["name"], it]
+	elif id == "altar":
+		head = "%s [%s] → 찾던 물건은 아니에요. " % [CARDS[id]["name"], it]
 	han_gauge = mini(han_gauge + v, han_max)
 	var gp := hex_to_pixel(ghost) + Vector2(-34, -40)
 	if v < 0:
@@ -4761,16 +4771,12 @@ func _paint_card(f: Font, id: String, r: Rect2, picked := false, dim := false, c
 	if c.has("han"):
 		han_cost = int(c["han"])
 	var cc := r.position + Vector2(4, 4)
-	ci.draw_circle(cc, 15, ink)
-	ci.draw_circle(cc, 13, Color(0.35, 0.85, 0.45))
-	ci.draw_string(f, cc + Vector2(-13, 7), str(act_cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, ink)
+	_token(ci, f, "t_act", cc, str(act_cost), true)
 	if han_cost > 0:
-		var hc := cc + Vector2(0, 30)
-		ci.draw_circle(hc, 15, ink)
-		ci.draw_circle(hc, 13, Color(0.72, 0.48, 1.0))
-		ci.draw_string(f, hc + Vector2(-13, 7), str(han_cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color(1, 1, 1))
+		var hc := cc + Vector2(0, 40)
+		_token(ci, f, "t_han", hc, str(han_cost), true)
 	if c.has("mind"):   # 청록 = 넋
-		var hm := cc + Vector2(0, 30)
+		var hm := cc + Vector2(0, 36)
 		ci.draw_circle(hm, 15, ink)
 		ci.draw_circle(hm, 13, Color(0.45, 0.92, 0.82))
 		ci.draw_string(f, hm + Vector2(-13, 7), str(int(c["mind"])), HORIZONTAL_ALIGNMENT_CENTER, 26, 18, ink)
@@ -5049,6 +5055,7 @@ func _pick_thing() -> void:
 	var nm: String = things[player]
 	things.erase(player)
 	items.append(nm)
+	item_pick = items.size() - 1   # 방금 주운 것이 제물상에 올릴 것이 됨
 	message += "  「%s」%s 주웠어요!" % [nm, _j(nm, "을", "를").trim_prefix(nm)]
 	_float("%s 주움" % nm, hex_to_pixel(player) + Vector2(-34, -58), Color(1, 0.9, 0.55))
 	battle_log.append("%d턴 나: 물건 「%s」 주움 (%s)" % [turn, nm, tile_name(player)])
@@ -6051,17 +6058,31 @@ func _draw_intent(f: Font, i: int) -> void:
 	draw_string(f, Vector2(x, r.end.y - 8), it[2], HORIZONTAL_ALIGNMENT_LEFT, -1, _i2(), Color(1, 0.86, 0.82))
 
 # 손패 왼쪽: 토큰 (카드 왼쪽 위 숫자와 같은 색)
+# 토큰 하나: 그림 위에 숫자. 큰 것은 손패 옆, 작은 것(_s)은 카드 왼쪽 위
+func _token(ci: CanvasItem, f: Font, id: String, c: Vector2, tx: String, small: bool) -> void:
+	var t := _small(id + ("_s" if small else ""))
+	var col := Color(0.36, 0.85, 0.46) if id == "t_act" else Color(0.72, 0.48, 1.0)
+	var fz := 18 if small else 27
+	if t == null:
+		ci.draw_circle(c, 15 if small else 23, Color(0.08, 0.06, 0.08))
+		ci.draw_circle(c, 13 if small else 20, col)
+	else:
+		var sz := t.get_size() * PX
+		ci.draw_texture_rect(t, Rect2((c - sz / 2.0).round(), sz), false)
+	var at: Vector2 = (c + Vector2(-20, fz * 0.37) + TOKEN_NUM[id] * (0.62 if small else 1.0)).round()
+	ci.draw_string_outline(f, at, tx, HORIZONTAL_ALIGNMENT_CENTER, 40, fz, 5 if small else 7, Color(0.08, 0.06, 0.08))
+	ci.draw_string(f, at, tx, HORIZONTAL_ALIGNMENT_CENTER, 40, fz, Color(1, 1, 1))
+const TOKEN_NUM := {"t_act": Vector2(0, 7), "t_han": Vector2(0, 11)}   # 숫자를 그림의 가운데 빈 곳으로 옮기는 값
+
 func _draw_orbs(f: Font) -> void:
-	var y := 607.0 if not phone else 141.0
+	var y := 596.0 if not phone else 141.0
 	var x := 42.0 if not phone else 38.0 - ox
 	for o in [[str(action_tokens), "행동", Color(0.36, 0.85, 0.46), "공짜 이동 %d" % free_move if free_move > 0 else ""], [str(han_tokens), "한", Color(0.72, 0.48, 1.0), "다음 턴 +%d" % next_turn_han if next_turn_han > 0 else ""]]:
-		draw_circle(Vector2(x, y), 23, Color(0.08, 0.06, 0.08))
-		draw_circle(Vector2(x, y), 20, o[2])
-		draw_string(f, Vector2(x - 20, y + 10), o[0], HORIZONTAL_ALIGNMENT_CENTER, 40, 27, Color(0.08, 0.06, 0.08))
-		draw_string(f, Vector2(x + 30, y + (-1 if o[3] != "" else 7)), o[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if not phone else 22, Color(1, 1, 1))
+		_token(self, f, "t_act" if o[1] == "행동" else "t_han", Vector2(x, y), o[0], false)
+		draw_string(f, Vector2(x + 36, y + (-1 if o[3] != "" else 7)), o[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if not phone else 22, Color(1, 1, 1))
 		if o[3] != "":
-			draw_string(f, Vector2(x + 30, y + 17), o[3], HORIZONTAL_ALIGNMENT_LEFT, -1, 13 if not phone else 17, Color(0.7, 0.9, 1.0))
-		x += 146 if not phone else 154
+			draw_string(f, Vector2(x + 36, y + 17), o[3], HORIZONTAL_ALIGNMENT_LEFT, -1, 13 if not phone else 17, Color(0.7, 0.9, 1.0))
+		x += 146 if not phone else 164
 
 # 마우스가 누구 위에 있는지
 func _hover_at(mp: Vector2) -> String:
@@ -6264,10 +6285,6 @@ func _help_icon(n: Node2D, f: Font, id: String, c: Vector2) -> void:
 		n.draw_rect(Rect2(at - Vector2(40, 7), Vector2(80 * k, 14)), col)
 		n.draw_string_outline(f, at + Vector2(-40, 6), tx, HORIZONTAL_ALIGNMENT_CENTER, 80, 15, 5, Color(0.08, 0.06, 0.08))
 		n.draw_string(f, at + Vector2(-40, 6), tx, HORIZONTAL_ALIGNMENT_CENTER, 80, 15, Color(1, 1, 1))
-	var orb := func(at: Vector2, col: Color, tx: String) -> void:
-		n.draw_circle(at, 27, Color(0.08, 0.06, 0.08))
-		n.draw_circle(at, 24, col)
-		n.draw_string(f, at + Vector2(-24, 11), tx, HORIZONTAL_ALIGNMENT_CENTER, 48, 30, Color(0.08, 0.06, 0.08))
 	match id:
 		"bar_hp", "bar_han":
 			dot.call(_art_of("찢어진 우산", false), c + Vector2(0, -12))
@@ -6278,9 +6295,9 @@ func _help_icon(n: Node2D, f: Font, id: String, c: Vector2) -> void:
 		"node_boss":
 			dot.call(_mtex("node_boss"), c)
 		"orb_act":
-			orb.call(c, Color(0.36, 0.85, 0.46), "2")
+			_token(n, f, "t_act", c, "2", false)
 		"orb_han":
-			orb.call(c, Color(0.72, 0.48, 1.0), "2")
+			_token(n, f, "t_han", c, "2", false)
 		"mark_danger":
 			var pts := PackedVector2Array()
 			for i in 7:
