@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 타격 우산"
+const VERSION := "12-26 타격 모두"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -105,55 +105,55 @@ const CARD_ORDER := ["salt", "pat", "water", "arrow", "peach", "bell", "silver",
 # ---------- 귀신 ----------
 const GHOSTS := [
 	{"name": "찢어진 우산", "grade": "縛", "han": "슬픔", "hp": 50.0, "han_max": 35,
-	 "resist": {"원": 1.5, "근": 1.0, "진": 0.5},
+	 "resist": {"원": 1.25, "근": 1.0, "진": 0.75},
 	 "patterns": ["ring", "line", "chase", "drop"], "speed": 1, "stain": 4, "reflect": false,
 	 "react": {"달래기": "좋음", "사연 묻기": "보통", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "실과 바늘",
 	 "hint": "...비가 그치질 않아... 아무도 날 다시 펴 주지 않아..."},
 	{"name": "버려진 인형", "grade": "縛", "han": "집착", "hp": 50.0, "han_max": 35,
-	 "resist": {"원": 1.0, "근": 0.5, "진": 1.5},
+	 "resist": {"원": 1.0, "근": 0.75, "진": 1.25},
 	 "patterns": ["ring", "chase", "line"], "speed": 2, "keep": 1, "reflect": false,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "새 옷",
 	 "hint": "...안 놓을 거야... 넌 계속 나랑 놀아야 해... 이 옷은 너무 더러워..."},
 	{"name": "깨진 거울", "grade": "怨", "han": "억울", "hp": 70.0, "han_max": 50,
-	 "resist": {"원": 0.5, "근": 1.5, "진": 1.0},
+	 "resist": {"원": 0.75, "근": 1.25, "진": 1.0},
 	 "patterns": ["double", "chase", "ring", "line", "star", "far"], "speed": 1, "reflect": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "나쁨", "아이템 주기": "나쁨"}, "item": "천 조각",
 	 "hint": "...내가 깬 게 아니야... 아무도 내 말을 안 들어... 금이 간 얼굴을 가리고 싶어..."},
 	{"name": "불탄 부채", "grade": "縛", "han": "분노", "hp": 50.0, "han_max": 35,
-	 "resist": {"원": 1.0, "근": 0.5, "진": 1.5},
+	 "resist": {"원": 1.0, "근": 0.75, "진": 1.25},
 	 "patterns": ["fan", "ring", "line"], "speed": 1, "reflect": false, "stain": 2,
 	 "react": {"달래기": "나쁨", "사연 묻기": "나쁨", "타이르기": "보통", "아이템 주기": "좋음"}, "item": "한지",
 	 "hint": "...다 타 버려라... 시원한 바람 같은 건 이제 없어... 찢긴 종이라도 다시 붙일 수 있다면..."},
 	{"name": "금 간 항아리", "grade": "縛", "han": "슬픔", "hp": 50.0, "han_max": 35,
-	 "resist": {"원": 1.0, "근": 1.5, "진": 0.5},
+	 "resist": {"원": 1.0, "근": 1.25, "진": 0.75},
 	 "patterns": ["ring", "charge", "drop"], "speed": 1, "reflect": false, "crack": true,
 	 "react": {"달래기": "좋음", "사연 묻기": "보통", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "맑은 물",
 	 "hint": "...눈물이 자꾸 새어 나가... 아무리 담아도 채워지지 않아... 맑은 물이라도 한 번 담아 봤으면..."},
 	{"name": "녹슨 가위", "grade": "怨", "han": "분노", "hp": 70.0, "han_max": 50,
-	 "resist": {"원": 1.0, "근": 0.5, "진": 1.5},
+	 "resist": {"원": 1.0, "근": 0.75, "진": 1.25},
 	 "patterns": ["sweep", "line", "double", "chase", "charge"], "speed": 1, "reflect": false, "cut": true,
 	 "react": {"달래기": "나쁨", "사연 묻기": "보통", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "숫돌",
 	 "hint": "...다 잘라 버릴 거야... 아무도 날 쓰지 않아... 녹만 슬어 가... 날만 다시 세울 수 있다면..."},
 	# --- 둘이 같이 다니는 귀신 (PAIRS). 체력·한은 PAIR_RATE 만큼 줄어서 나옴 ---
 	# 짚신: 서로에게 다가가고, 붙으면 공격 칸이 늘어남. 한쪽의 한을 풀면 다른 쪽도 한이 줄어듦
 	{"name": "짚신 왼짝", "grade": "縛", "han": "집착", "hp": 50.0, "han_max": 35,
-	 "resist": {"원": 1.5, "근": 1.0, "진": 0.5},
+	 "resist": {"원": 1.25, "근": 1.0, "진": 0.75},
 	 "patterns": ["ring", "line", "drop"], "speed": 2, "reflect": false, "mate": true,
 	 "react": {"달래기": "보통", "사연 묻기": "나쁨", "타이르기": "좋음", "아이템 주기": "보통"}, "item": "볏짚",
 	 "hint": "...내 짝은 어디 있어... 혼자서는 걸을 수가 없어... 밑이 다 해졌어, 볏짚이라도 덧대면..."},
 	{"name": "짚신 오른짝", "grade": "縛", "han": "집착", "hp": 50.0, "han_max": 35,
-	 "resist": {"원": 0.5, "근": 1.5, "진": 1.0},
+	 "resist": {"원": 0.75, "근": 1.25, "진": 1.0},
 	 "patterns": ["ring", "drop", "line"], "speed": 2, "reflect": false, "mate": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "보통", "아이템 주기": "나쁨"}, "item": "새끼줄",
 	 "hint": "...왼짝아, 거기 있니... 끈이 끊어져서 못 가겠어... 다시 묶을 줄만 있으면..."},
 	# 붓과 문서: 붓이 먹물을 남기고, 문서가 다음 턴에 그 칸을 침
 	{"name": "거짓을 쓴 붓", "grade": "縛", "han": "억울", "hp": 50.0, "han_max": 35,
-	 "resist": {"원": 1.0, "근": 1.5, "진": 0.5},
+	 "resist": {"원": 1.0, "근": 1.25, "진": 0.75},
 	 "patterns": ["line", "ring", "drop"], "speed": 1, "reflect": false, "ink": true,
 	 "react": {"달래기": "나쁨", "사연 묻기": "좋음", "타이르기": "보통", "아이템 주기": "보통"}, "item": "벼루",
 	 "hint": "...내가 쓰고 싶어서 쓴 게 아니야... 시키는 대로 적었을 뿐인데... 먹을 새로 갈아 바르게 쓰고 싶어..."},
 	{"name": "구겨진 문서", "grade": "縛", "han": "억울", "hp": 50.0, "han_max": 35,
-	 "resist": {"원": 0.5, "근": 1.0, "진": 1.5},
+	 "resist": {"원": 0.75, "근": 1.0, "진": 1.25},
 	 "patterns": ["line", "ring"], "speed": 1, "reflect": false, "stamp": true,
 	 "react": {"달래기": "보통", "사연 묻기": "좋음", "타이르기": "나쁨", "아이템 주기": "보통"}, "item": "인주",
 	 "hint": "...여기 적힌 건 다 거짓말이야... 도장이 찍히면 진짜가 되는 줄 알았어... 붉은 도장을 다시 제대로..."},
@@ -1473,8 +1473,8 @@ func hit_ghost(kind: String, base: float) -> void:
 		_float("한 -%d 눈물" % tn, hex_to_pixel(ghost) + Vector2(6, -58), EMO_COL["눈물"])
 		message += " 눈물로 한 -%d" % tn
 	if g["reflect"] and kind == "원":
-		message += "  거울이 던진 걸 되돌렸어요! 내 체력 -%d" % HIT_DMG
-		_hurt_me(HIT_DMG, "반사")
+		message += "  거울이 던진 걸 되돌렸어요! 내 체력 -%d" % REFLECT_DMG
+		_hurt_me(REFLECT_DMG, "반사")
 		if game_over:
 			return
 	if bool(g.get("crack", false)) and ghost_hp > 0:
@@ -4327,7 +4327,7 @@ func predict_text(id: String) -> String:
 		word = "강함"
 	var warn := ""
 	if g["reflect"] and c["kind"] == "원":
-		warn = " · 반사! 내 체력 -%d" % HIT_DMG
+		warn = " · 반사! 내 체력 -%d" % REFLECT_DMG
 	return "피해 %d (%s)%s" % [int(dmg), word, warn]
 
 func _draw_tokens(f: Font, pos: Vector2, label: String, n: int, full: int, col: Color) -> void:
@@ -4540,12 +4540,12 @@ func card_tip(id: String) -> String:
 		var mult: float = g["resist"][c["kind"]]
 		var word := "보통"
 		if mult > 1.0:
-			word = "약점 (1.5배)"
+			word = "약점 (1.25배)"
 		elif mult < 1.0:
-			word = "강함 (절반)"
+			word = "강함 (0.75배)"
 		lines.append("이 귀신에게: %s" % word)
 		if g["reflect"] and c["kind"] == "원":
-			lines.append("주의: 이 귀신은 원(遠) 공격을 되돌려요 (내 체력 -%d)" % HIT_DMG)
+			lines.append("주의: 이 귀신은 원(遠) 공격을 되돌려요 (내 체력 -%d)" % REFLECT_DMG)
 	return "\n".join(PackedStringArray(lines))
 
 func _draw_tip(f: Font) -> void:
@@ -4877,6 +4877,7 @@ func _wrap(f: Font, x: float, y: float, w: float, text: String, size: int, col: 
 # 감정은 쌓이기만 하고(5까지), 터뜨리면 상태 이상 숫자가 됨. 효과가 날 때마다 숫자가 1씩 줄어듦
 const HP_MAX := 25
 const HIT_DMG := 5
+const REFLECT_DMG := 2      # 거울이 원(遠) 공격을 되돌릴 때
 const EMO_MAX := 5
 const EMO_ST := {"분노": "화상", "집착": "얽힘", "슬픔": "눈물", "억울": "업보"}
 const EMO_COL := {"분노": Color(0.95, 0.42, 0.3), "집착": Color(0.78, 0.52, 1.0), "슬픔": Color(0.45, 0.72, 1.0), "억울": Color(0.95, 0.93, 0.85),
@@ -5808,7 +5809,7 @@ func _sheet_blocks() -> Array:
 		now.append("%s: %s" % [_pat_name(g, pn).trim_suffix("!"), PATTERN_TEXT.get(pn, "")])
 	out.append(["이번 공격", Color(1, 0.55, 0.5), now])
 	var hit := []
-	for part in [["약점", 1, "1.5배"], ["강함", -1, "절반"]]:
+	for part in [["약점", 1, "1.25배"], ["강함", -1, "0.75배"]]:
 		var ks := []
 		for k in ["원", "근", "진"]:
 			var m: float = g["resist"][k]
@@ -5817,7 +5818,7 @@ func _sheet_blocks() -> Array:
 		if not ks.is_empty():
 			hit.append("%s %s 카드는 피해 %s" % [part[0], ", ".join(PackedStringArray(ks)), part[2]])
 	if g["reflect"]:
-		hit.append("원(遠) 카드로 때리면 나도 체력 -%d" % HIT_DMG)
+		hit.append("원(遠) 카드로 때리면 나도 체력 -%d" % REFLECT_DMG)
 	out.append(["때릴 때", Color(1, 0.8, 0.45), hit])
 	var by := {}
 	for m in ["달래기", "사연 묻기", "타이르기", "아이템 주기"]:
@@ -5852,7 +5853,7 @@ func _sheet_right() -> Array:
 	if int(g.get("stain", 0)) > 0:
 		tr.append("지나간 자리에 한 얼룩을 남김")
 	if g["reflect"]:
-		tr.append("원(遠) 공격을 되돌림 (내 체력 -%d)" % HIT_DMG)
+		tr.append("원(遠) 공격을 되돌림 (내 체력 -%d)" % REFLECT_DMG)
 	if bool(g.get("crack", false)):
 		tr.append("세 번 맞으면 깨져서 주변에 얼룩")
 	if g.get("mate", false):
@@ -6277,7 +6278,7 @@ const HELP := [
 	["한 풀기와 약점", [
 		["soothe", "한 풀기", "달래기, 사연 묻기, 타이르기, 아이템 주기가 있어요. 귀신마다 잘 통하는 방법이 달라요. 한 번 써 보면 좋음, 보통, 나쁨을 알 수 있어요."],
 		["luck", "운", "한 풀기 결과는 한 -10, -5, 0, +10, +15 가운데 하나예요. 운 +20%는 결과가 한 단계 좋아질 확률이 20%라는 뜻이에요."],
-		["kind", "원 · 근 · 진", "원(遠)은 멀리서, 근(近)은 가까이서, 진(陣)은 칸을 이용하는 공격이에요. 약점이면 피해 1.5배, 강하면 절반이에요."],
+		["kind", "원 · 근 · 진", "원(遠)은 멀리서, 근(近)은 가까이서, 진(陣)은 칸을 이용하는 공격이에요. 약점이면 피해 1.25배, 강하면 0.75배예요."],
 		["mind", "넋", "한이 잘 풀리면 오르고, 거꾸로 쌓이면 내려가요. +20이면 한 토큰과 공격이 세지는 접신, -20이면 귀신이 나를 1칸 끌고 가는 빙의예요."],
 	]],
 ]
@@ -6466,8 +6467,19 @@ func _pat_pic(p: String, at: Vector2) -> void:
 # ================= 타격 (준비 → 기술 그림 → 멈춤·번쩍·밀림·흔들림) =================
 # 귀신마다 기술 이름과 그림. 아직 없는 귀신은 PAT_NAME 이름을 쓰고, 움츠렸다 치는 동작만 나옴
 const SKILL := {
-	"찢어진 우산": {"ring": ["우산 돌리기", "umb_spin", 0.23], "line": ["우산살 찌르기", "umb_stab", 0.22], "chase": ["따라오는 비", "umb_cloud", 0.42], "drop": ["장대비", "umb_rain", 0.29]},
+	"찢어진 우산": {"ring": ["우산 돌리기", "umb_spin", 0.23], "line": ["우산살 찌르기", "umb_stab", 0.22], "chase": ["따라오는 비", "umb_cloud", 0.42], "drop": ["장대비", "umb_rain", 0.29], "blast": ["쏟아지는 큰비", "umb_rain", 0.29]},
+	"버려진 인형": {"ring": ["떼쓰기", "doll_ring", 0.3], "line": ["실 던지기", "doll_line", 0.3], "chase": ["어디 가", "doll_chase", 0.3], "blast": ["놓지 마", "doll_blast", 0.3]},
+	"불탄 부채": {"ring": ["불티 날리기", "fan_ring", 0.3], "line": ["불길 뻗기", "fan_line", 0.3], "fan": ["불부채질", "fan_fan", 0.3], "blast": ["활활 타오르기", "fan_blast", 0.3]},
+	"금 간 항아리": {"ring": ["쿵 찧기", "jar_ring", 0.3], "drop": ["새는 눈물", "jar_drop", 0.3], "blast": ["넘치는 눈물", "jar_blast", 0.3]},
+	"녹슨 가위": {"line": ["찌르기", "sci_line", 0.3], "double": ["양날 벌리기", "sci_line", 0.3], "chase": ["쫓아가 싹둑", "sci_chase", 0.3], "sweep": ["길게 자르기", "sci_sweep", 0.3], "blast": ["한 번에 싹둑", "sci_blast", 0.3]},
+	"짚신 왼짝": {"ring": ["발 구르기", "shoe_ring", 0.3], "line": ["걷어차기", "shoe_line", 0.3], "drop": ["밟기", "shoe_drop", 0.3], "march": ["짓밟고 가기", "shoe_drop", 0.3]},
+	"짚신 오른짝": {"ring": ["발 구르기", "shoe_ring", 0.3], "line": ["걷어차기", "shoe_line", 0.3], "drop": ["밟기", "shoe_drop", 0.3], "march": ["짓밟고 가기", "shoe_drop", 0.3]},
+	"거짓을 쓴 붓": {"ring": ["먹물 튀기기", "brush_ring", 0.3], "line": ["한 획 긋기", "brush_line", 0.3], "drop": ["먹물 떨구기", "brush_drop", 0.3]},
+	"구겨진 문서": {"ring": ["종이 베기", "paper_ring", 0.3], "line": ["종이 날리기", "paper_line", 0.3], "stamp": ["거짓 도장", "paper_stamp", 0.3]},
+	"깨진 거울": {"ring": ["유리 튀기기", "mir_ring", 0.3], "line": ["조각 쏘기", "mir_line", 0.3], "double": ["앞뒤로 비추기", "mir_line", 0.3], "chase": ["쫓는 얼굴", "mir_chase", 0.3], "star": ["금 가기", "mir_crack", 0.3], "far": ["깨진 테두리", "mir_crack", 0.3], "blast": ["산산조각", "mir_crack", 0.3]},
 }   # 이름, 그림·소리 파일, 소리에서 가장 센 순간(초)
+const SPIN := ["umb_spin", "doll_ring", "paper_ring"]        # 빙글빙글 도는 그림 (나머지는 1→4 차례로)
+const FALL := ["umb_rain", "jar_drop", "shoe_drop", "brush_drop", "paper_stamp"]   # 위에서 떨어지는 그림
 const HIT_AT := 0.52      # 치는 순간
 const SHOW_END := 0.95    # 귀신이 움직이기 시작
 var show_t := -1.0
@@ -6489,8 +6501,11 @@ var snd_list: Array = []
 var snd_res := {}
 
 func _pat_name(gd: Dictionary, pn: String) -> String:
-	var sk: Dictionary = SKILL.get(gd["name"], {})
+	var sk := _skills(gd)
 	return sk[pn][0] if sk.has(pn) else String(PAT_NAME.get(pn, pn))
+
+func _skills(gd: Dictionary) -> Dictionary:
+	return SKILL.get(String(gd["name"]).split(" (")[0], {})   # "깨진 거울 (우두머리)" 도 같은 기술
 
 func _headless() -> bool:
 	return DisplayServer.get_name() == "headless"
@@ -6573,6 +6588,13 @@ func _white(t: Texture2D) -> Texture2D:
 		white_tex[t] = ImageTexture.create_from_image(im)
 	return white_tex[t]
 
+# 귀신한테서 그 방향으로 빨간 칸이 몇 개 이어졌는지
+func _run_len(d: Vector2i) -> int:
+	var k := 0
+	while (ghost + d * (k + 1)) in danger:
+		k += 1
+	return k
+
 # 귀신 차례 보여 주기 시작. 보여 줄 공격이 없으면 false
 func _show_start(pre: String) -> bool:
 	if _headless():
@@ -6592,42 +6614,73 @@ func _show_start(pre: String) -> bool:
 		burst_cells.append_array(danger)
 		var left: Array = danger.duplicate()
 		var pats := cur_pattern.split("+")
-		var sk: Dictionary = SKILL.get(g["name"], {})
+		var sk := _skills(g)
 		var from := hex_to_pixel(ghost)
-		for pn in ["chase", "line", "ring", "drop"]:
+		for pn in ["chase", "stamp", "blast", "line", "double", "ring", "fan", "star", "far", "sweep", "march", "drop"]:
 			if not (pn in pats) or not sk.has(pn):
 				continue
-			var e := {"foe": i, "id": sk[pn][1], "pat": pn, "from": from, "to": from, "cells": [], "snd": HIT_AT - float(sk[pn][2])}
+			var e := {"foe": i, "id": sk[pn][1], "pat": pn, "kind": "cell", "from": from, "to": from, "cells": [], "snd": HIT_AT - float(sk[pn][2])}
+			var use: Array = []
 			match pn:
 				"chase":
+					e["kind"] = "over"
 					e["to"] = hex_to_pixel(player if player in danger else chase_center)
 					left.erase(chase_center)
-				"line":
-					# 빨간 칸이 가장 길게 이어진 쪽으로
+				"line", "double":
+					# 빨간 칸이 가장 길게 이어진 쪽으로 (두 줄이면 반대쪽도)
+					e["kind"] = "dart"
 					var best := 0
+					var bd := Vector2i.ZERO
 					for d in DIRS:
-						var k := 0
-						while (ghost + d * (k + 1)) in danger:
-							k += 1
-						if k > best:
+						var k := _run_len(d)
+						if k > best or (k == best and k > 0 and dist(ghost + d, player) < dist(ghost + bd, player)):
 							best = k
-							e["to"] = hex_to_pixel(ghost + d * k)
-							e["dir"] = d
+							bd = d
 					if best == 0:
 						continue
-					for k in range(1, best + 1):
-						left.erase(ghost + e["dir"] * k)
-						if ghost + e["dir"] * k == player:
-							e["to"] = hex_to_pixel(player)
+					for d in ([bd, -bd] if pn == "double" else [bd]):
+						var k := _run_len(d)
+						if k == 0:
+							continue
+						var e2 := e.duplicate()
+						e2["to"] = hex_to_pixel(ghost + d * k)
+						for q in range(1, k + 1):
+							left.erase(ghost + d * q)
+							if ghost + d * q == player:
+								e2["to"] = hex_to_pixel(player)
+						if d != bd:
+							e2["snd"] = 99.0
+						shows.append(e2)
+					continue
 				"ring":
+					e["kind"] = "ring"
 					for d in DIRS:
 						left.erase(ghost + d)
-				"drop":
-					for h in left:
-						e["cells"].append(hex_to_pixel(h))
+				"fan":
+					e["kind"] = "fan"
+					e["to"] = hex_to_pixel(fan_from + fan_dir)
+					e["from"] = hex_to_pixel(fan_from)
+					left.clear()
+				"stamp":
+					use = left.filter(func(h): return h in ink_now)
+				"blast":
+					use = left.filter(func(h): return h in blast_now)
+				"star", "far":
+					use = left.filter(func(h): return dist(h, ghost) == 2)
+				_:
+					use = left.duplicate()
+			for h in use:
+				left.erase(h)
+				e["cells"].append(hex_to_pixel(h))
+			if pn == "sweep" or pn == "march":
+				e["cells"].sort_custom(func(a, b): return a.distance_to(e["from"]) < b.distance_to(e["from"]))
+			elif pn != "drop":
+				e["cells"].sort_custom(func(a, b): return a.y < b.y)
+			if e["kind"] == "cell" and e["cells"].is_empty():
+				continue
 			shows.append(e)
 		if shows.is_empty() or shows[-1]["foe"] != i:
-			shows.append({"foe": i, "id": "", "pat": "", "from": from, "to": hex_to_pixel(player), "cells": [], "snd": 9.0})
+			shows.append({"foe": i, "id": "", "pat": "", "kind": "", "from": from, "to": hex_to_pixel(player), "cells": [], "snd": 9.0})
 	_use_foe(keep)
 	if shows.is_empty():
 		return false
@@ -6672,7 +6725,7 @@ func _show_shift(who: int) -> Vector2:
 	for e in shows:
 		if e["foe"] == who:
 			var dir: Vector2 = (e["to"] - e["from"]).normalized()
-			if e["pat"] in ["ring", "drop"] or dir == Vector2.ZERO:
+			if e["kind"] in ["ring", "cell"] or dir == Vector2.ZERO:
 				dir = Vector2(0, 1)
 			var k := 0.0
 			if show_t < 0.3:
@@ -6712,37 +6765,53 @@ func _draw_show() -> void:
 	var t := show_t
 	for e in shows:
 		var id: String = e["id"]
-		match e["pat"]:
+		match e["kind"]:
 			"ring":
-				if t > 0.16 and t < 0.82:
-					_frame(id, int(t / 0.05) % 3 if t < HIT_AT + 0.04 else 3, e["from"])
-			"line":
+				if t > 0.16 and t < 0.86:
+					var fr := 3
+					if t < HIT_AT + 0.04 and id in SPIN:
+						fr = int(t / 0.05) % 3
+					elif t < 0.68 and not (id in SPIN):
+						fr = 0 if t < 0.32 else (1 if t < 0.46 else 2)
+					_frame(id, fr, e["from"])
+			"dart":
 				var dv: Vector2 = (e["to"] - e["from"]).normalized()
 				var slant := absf(dv.y) > 0.3
 				var tip: Vector2 = e["to"] - dv * 40.0
-				var back: Vector2 = e["from"] - dv * 4.0
+				var back: Vector2 = e["from"] - dv * 18.0
 				if t > 0.12 and t < 0.86:
 					var at := tip
 					var fi := 3
 					if t < 0.3:
-						at = back - dv * 14.0 * (t - 0.12) / 0.18
+						at = back + dv * 14.0 * (1.0 - (t - 0.12) / 0.18)
 						fi = 0
 					elif t < HIT_AT:
-						at = (back - dv * 14.0).lerp(tip, pow((t - 0.3) / (HIT_AT - 0.3), 2.0))
+						at = back.lerp(tip, pow((t - 0.3) / (HIT_AT - 0.3), 2.0))
 						fi = 1
 					elif t < 0.68:
 						fi = 2
 					_frame(id + "60" if slant else id, fi, at, dv.x < 0.0, slant and dv.y < 0.0)
-			"chase":
+			"fan":
+				var fd: Vector2 = (e["to"] - e["from"]).normalized()
+				var sl := absf(fd.y) > 0.3
+				if t > 0.2 and t < 0.88:
+					var ff := 0 if t < 0.34 else (1 if t < 0.46 else (2 if t < 0.7 else 3))
+					_frame(id + "60" if sl else id, ff, e["from"] + fd * (64.0 + 24.0 * minf(t / HIT_AT, 1.2)), fd.x < 0.0, sl and fd.y < 0.0)
+			"over":
 				if t > 0.06 and t < 0.9:
-					_frame(id, 0 if t < 0.2 else (1 if t < 0.38 else (2 if t < 0.72 else 3)), e["to"] + Vector2(0, -46))
-			"drop":
+					_frame(id, 0 if t < 0.2 else (1 if t < 0.38 else (2 if t < 0.72 else 3)), e["to"] + Vector2(0, -46 if id == "umb_cloud" else -10))
+			"cell":
 				var n := 0
+				var gap := minf(0.05, (0.08 if e["pat"] == "blast" else 0.16) / maxf(1.0, e["cells"].size()))
 				for c in e["cells"]:
-					var lt := t - n * 0.05
+					var lt := t - n * gap
 					n += 1
-					if lt < 0.3 or lt > 0.92:
+					if lt < 0.26 or lt > 0.9:
 						continue
-					var fi := 0 if lt < 0.44 else (1 if lt < HIT_AT else (2 if lt < 0.7 else 3))
-					var up := -90.0 * (0.44 - lt) / 0.14 if lt < 0.44 else 0.0
+					var fi := 0 if lt < 0.42 else (1 if lt < HIT_AT - 0.02 else (2 if lt < 0.7 else 3))
+					var up := -90.0 * (0.42 - lt) / 0.16 if lt < 0.42 and id in FALL else 0.0
+					if id == "sci_blast" and n % 3 != 1:   # 큰 가위는 세 칸에 하나만, 나머지는 붉은 금
+						if fi > 1:
+							continue
+						fi = 0
 					_frame(id, fi, c + Vector2(0, -46 + up))
