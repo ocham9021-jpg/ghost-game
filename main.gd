@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 카드 2~3장 받기"
+const VERSION := "12-26 상태 이상 뜻 보기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1412,8 +1412,8 @@ func _draw_reward(f: Font) -> void:
 	draw_rect(r, INK, false, 2.0)
 	_draw_jar(who, r.position + Vector2(130, 60))
 	_txt(f, r.position + Vector2(14, 126), "넋항아리", 20)
-	_wrap(f, r.position.x + 14, r.position.y + 130, 232, "평소: " + JARS[who][0], fs(15), INK)
-	_wrap(f, r.position.x + 14, r.position.y + 180, 232, "깨우면: " + JARS[who][1], fs(15), INK_RED)
+	var jy := _wrap(f, r.position.x + 14, r.position.y + 130, 232, "평소: " + JARS[who][0], fs(15), INK)
+	_wrap(f, r.position.x + 14, minf(maxf(jy, r.position.y + 170), r.position.y + 186), 232, "깨우면: " + JARS[who][1], fs(15), INK_RED)
 	_txt(f, r.position + Vector2(14, 256), "빈 항아리 %d개" % empty_jars, fs(14), INK2)
 
 func _finish_ghost(text: String) -> void:
@@ -2980,6 +2980,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				sheet_all = not sheet_all
 			else:
 				info_on = ""
+				var wh := pixel_to_hex(event.position)
+				if event.button_index == MOUSE_BUTTON_LEFT and not sheet_box.has_point(event.position) and _tile_lines(wh).is_empty() and _walkable(wh):
+					_walk(wh)   # 창 밖의 칸을 누르면 닫히면서 바로 움직임
 			queue_redraw()
 			return
 		if pile_view != "" or st_view != "":
@@ -3002,14 +3005,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_build_battle_ui()
 			return
 		jar_sel = -1
-		if aim < 0 and not phone:
+		var go := aim < 0 and _walkable(h)   # 이름표에 가려도, 움직일 수 있는 칸이면 움직이는 게 먼저
+		if aim < 0 and not phone and not go:
 			for ti in _foe_ids():   # 머리 위 이름표를 누르면 그 귀신 고르기
 				if _intent_rect(ti).has_point(event.position):
 					info_on = ""
 					_use_foe(ti)
 					_build_battle_ui()
 					return
-		if aim < 0 and phone:
+		if aim < 0 and phone and not go:
 			for ti in _foe_ids():
 				if _atk_tag_rect(ti).grow(5 if not phone else 9).has_point(event.position):
 					var again: bool = info_on == "attack" and info_idx == ti
@@ -3046,7 +3050,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_build_battle_ui()
 				return
 			_play_card(idx, h)
-		elif h in cells and _foe_at(h) < 0 and _minion_at(h) < 0 and dist(h, player) == 1 and can_move():
+		elif _walkable(h):
 			# 바로 옆의 표시된 칸: 처음 누르면 설명, 한 번 더 누르면 이동
 			if not _tile_lines(h).is_empty() and not (was_tile and info_hex == h):
 				info_on = "tile"
@@ -3138,6 +3142,7 @@ func _tile_lines(h: Vector2i) -> Array:
 # ================= 그리기 =================
 func _draw() -> void:
 	var f := KFONT
+	kw_main = []
 	if not phone:
 		draw_rect(Rect2(-position, get_viewport_rect().size).grow(20), Color(0.11, 0.09, 0.12))
 	else:
@@ -3798,7 +3803,7 @@ func _draw_bag(f: Font) -> void:
 	else:
 		_draw_dot("item_" + String(THING_ART.get(sel, "")), box.position + Vector2(175, 84))
 	_txt(f, box.position + Vector2(20, 184), sel, fs(24), INK, 310, HORIZONTAL_ALIGNMENT_CENTER)
-	draw_multiline_string(f, box.position + Vector2(28, 226), _bag_text(sel), HORIZONTAL_ALIGNMENT_LEFT, 296, fs(18), 12, INK)
+	_rich(self, f, box.position + Vector2(28, 226), _bag_text(sel), 296, fs(18), INK)
 
 # ================= 상점 / 이벤트 / 쉼터 =================
 var room_title := ""
@@ -4285,7 +4290,7 @@ func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 		sub = c["role"] + " · " + (KIND_LABEL.get(c["kind"], "") + " · " if attack else "") + cost
 	draw_string(f, r.position + Vector2(14, top + (50 if phone else 48)), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, fs(14), strip)
 	var ds := _fit_size(f, c["desc"], r.size.x - 28, r.size.y - top - 60.0, fs(15))
-	draw_multiline_string(f, r.position + Vector2(14, top + 72), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, ds, -1, INK)
+	_rich(self, f, r.position + Vector2(14, top + 72), c["desc"], r.size.x - 28, ds, INK)
 	var dh := f.get_multiline_string_size(c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, ds).y
 	if top + 72.0 - fs(15) + dh < r.size.y - 10.0 - fs(14) + 4.0:   # 설명이 길면 글자가 겹치지 않게 뺌
 		draw_string(f, r.position + Vector2(14, r.size.y - 10), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(14), INK2)
@@ -4379,7 +4384,7 @@ func _process(delta: float) -> void:
 	if mode == "battle" and not phone and not card_btns.is_empty():
 		var mp := get_local_mouse_position()
 		var hv := -1
-		if hover_card >= 0 and hover_card < hand.size() and card_rect(hover_card).has_point(mp):
+		if hover_card >= 0 and hover_card < hand.size() and card_rect(hover_card).has_point(mp) and (mp.y >= CARD_Y_LOW or not (pixel_to_hex(mp) in cells)):   # 올라온 카드가 칸을 가리지 않게
 			hv = hover_card
 		else:
 			for ci in hand.size():
@@ -4619,6 +4624,9 @@ func tiles_text(list: Array) -> String:
 	names.sort()
 	return " ".join(PackedStringArray(names))
 
+
+func _walkable(h: Vector2i) -> bool:
+	return h in cells and _foe_at(h) < 0 and _minion_at(h) < 0 and dist(h, player) == 1 and can_move()
 
 func can_move() -> bool:
 	return free_move > 0 or action_tokens >= 1
@@ -4998,9 +5006,130 @@ func _draw_info_popup(f: Font) -> void:
 		yy = _wrap(f, pos.x + 10, yy, w - 20, ln[0], fs(ln[2]), ln[1])
 
 func _wrap(f: Font, x: float, y: float, w: float, text: String, size: int, col: Color) -> float:
+	return _rich(self, f, Vector2(x, y + size), text, w, size, col) + 4 - size
+
+# ================= 상태 이상 낱말: 색을 넣고, 누르면 뜻이 나옴 =================
+# 밝은 종이 위에서 쓰는 진한 색 (어두운 바탕에서는 EMO_COL)
+const KW_PAPER := {"분노": Color(0.75, 0.16, 0.1), "집착": Color(0.5, 0.2, 0.72), "슬픔": Color(0.1, 0.36, 0.7), "억울": Color(0.45, 0.4, 0.2),
+	"화상": Color(0.8, 0.32, 0.0), "얽힘": Color(0.6, 0.15, 0.65), "눈물": Color(0.0, 0.45, 0.72), "업보": Color(0.38, 0.35, 0.3),
+	"녹": Color(0.55, 0.3, 0.08), "먹물": Color(0.25, 0.27, 0.45), "낙인": Color(0.62, 0.42, 0.0), "방어": Color(0.02, 0.45, 0.36)}
+const KW_FROM := {"화상": "분노를 터뜨리면 생겨요", "얽힘": "집착을 터뜨리면 생겨요", "눈물": "슬픔을 터뜨리면 생겨요", "업보": "억울을 터뜨리면 생겨요",
+	"녹": "녹슨 가위 항아리로 생겨요", "먹물": "거짓을 쓴 붓 항아리로 생겨요", "낙인": "구겨진 문서 항아리로 생겨요", "방어": "방어 카드를 쓰면 생기고, 턴이 끝나면 사라져요"}
+const KW_CALM := {"분노": "분노가 쌓인 숫자예요", "집착": "집착이 쌓인 숫자예요", "슬픔": "슬픔이 쌓인 숫자예요", "억울": "억울이 쌓인 숫자예요"}
+var kw_re: RegEx = null
+var kw_cache := {}
+var kw_main := []        # 화면에 그린 낱말 자리 [자리, 낱말]
+var kw_help := []        # 맨 위 창에 그린 낱말 자리
+var kw_on := ""          # 뜻을 보고 있는 낱말
+var kw_box := Rect2()
+
+# 줄바꿈은 draw_multiline_string 과 똑같고, 상태 이상 낱말만 색을 넣어 그림. 글의 아래쪽 y 를 돌려줌
+func _rich(ci: CanvasItem, f: Font, at: Vector2, text: String, w: float, size: int, col: Color) -> float:
 	var h := f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, w, size).y
-	draw_multiline_string(f, Vector2(x, y + size), text, HORIZONTAL_ALIGNMENT_LEFT, w, size, -1, col)
-	return y + h + 4
+	if kw_re == null:
+		kw_re = RegEx.create_from_string("분노|집착|슬픔|억울|화상|얽힘|눈물|업보|먹물|낙인|방어|녹(?!슨)")
+	if kw_re.search(text) == null:
+		ci.draw_multiline_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, w, size, -1, col)
+		return at.y + h
+	var key := "%s|%d|%d" % [text, int(w), size]
+	if not kw_cache.has(key):
+		if kw_cache.size() > 300:
+			kw_cache.clear()
+		kw_cache[key] = _rich_parts(f, text, w, size)
+	var paper := col.get_luminance() < 0.45
+	var list: Array = kw_help if ci == help_node else kw_main
+	for q in kw_cache[key]:   # [글, x, y, 낱말, 폭]
+		var pos := at + Vector2(q[1], q[2])
+		if q[3] == "":
+			ci.draw_string(f, pos, q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+			continue
+		var kc: Color = KW_PAPER[q[3]] if paper else EMO_COL[q[3]]
+		ci.draw_string(f, pos, q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, kc)
+		ci.draw_rect(Rect2(pos.x, roundf(pos.y + size * 0.18), q[4], 2), Color(kc, 0.75))   # 밑줄 = 누를 수 있음
+		list.append([Rect2(pos.x, pos.y - size, q[4], size * 1.3).grow(4 if not phone else 9), q[3]])
+	return at.y + h
+
+func _rich_parts(f: Font, text: String, w: float, size: int) -> Array:
+	var tp := TextParagraph.new()
+	tp.width = w
+	tp.add_string(text, f, size)
+	var ts := TextServerManager.get_primary_interface()
+	var out := []
+	var y := 0.0
+	for i in tp.get_line_count():
+		var ra := tp.get_line_range(i)
+		var line := text.substr(ra.x, ra.y - ra.x)
+		var rid := tp.get_line_rid(i)
+		var from := 0
+		for m in kw_re.search_all(line) + [null]:
+			var to: int = line.length() if m == null else m.get_start()
+			if to > from:
+				out.append([line.substr(from, to - from).replace("\n", ""), _sel_x(ts, rid, ra.x + from, ra.x + to).x, y, "", 0.0])
+			if m != null:
+				var sx := _sel_x(ts, rid, ra.x + m.get_start(), ra.x + m.get_end())
+				out.append([m.get_string(), sx.x, y, m.get_string(), sx.y - sx.x])
+				from = m.get_end()
+		y += tp.get_line_size(i).y
+	return out
+
+func _sel_x(ts: TextServer, rid: RID, a: int, b: int) -> Vector2:
+	var se := ts.shaped_text_get_selection(rid, a, b)
+	return se[0] if not se.is_empty() else Vector2.ZERO
+
+func _kw_at(list: Array, p: Vector2) -> String:
+	for i in range(list.size() - 1, -1, -1):
+		if (list[i][0] as Rect2).has_point(p):
+			return list[i][1]
+	return ""
+
+func _kw_open(k: String, p: Vector2) -> void:
+	kw_on = k
+	kw_box = Rect2(p, Vector2.ZERO)
+	help_node.queue_redraw()
+
+func _draw_kw() -> void:
+	var n := help_node
+	var f := KFONT
+	var k := kw_on
+	var lines := []
+	if EMO_ST.has(k):
+		lines.append(["%s. %d까지 쌓여요" % [KW_CALM[k], EMO_MAX], Color(1, 1, 1)])
+		lines.append(["터뜨리면 그 숫자만큼 %s 바뀌어요" % (EMO_ST[k] + ("로" if EMO_ST[k] in ["눈물", "업보"] else "으로")), EMO_COL[EMO_ST[k]]])
+		lines.append(["%s: %s" % [EMO_ST[k], ST_FOE[EMO_ST[k]]], Color(0.85, 0.83, 0.8)])
+	else:
+		lines.append([KW_FROM[k], Color(0.85, 0.83, 0.8)])
+		if ST_FOE.has(k):
+			lines.append(["귀신에게 있으면: " + ST_FOE[k], Color(1, 1, 1)])
+		if ST_ME.has(k):
+			lines.append([("나에게 있으면: " if ST_FOE.has(k) else "") + ST_ME[k], Color(1, 1, 1)])
+		if k != "방어":
+			lines.append(["효과가 날 때마다 숫자가 1씩 줄어요", Color(0.85, 0.83, 0.8)])
+	var side := mode == "battle" and card_view == ""   # 싸움 중에는 판을 안 가리게 왼쪽 쪽지 폭에 맞춤
+	var w := 380.0 if not phone else 470.0
+	if side:
+		w = 332.0 if not phone else 310.0 + ox
+	var z := fs(16)
+	var hh := 66.0
+	for l in lines:
+		hh += f.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 40, z).y + 6
+	if kw_box.size == Vector2.ZERO:   # 누른 낱말 바로 아래, 자리가 없으면 위
+		var p := kw_box.position
+		var y := p.y + 20
+		if y + hh > 710:
+			y = maxf(6.0, p.y - 26 - hh)
+		kw_box = Rect2(6 - ox if side else clampf(p.x - 60, 8 - ox, 1272 + ox - w), y, w, hh)
+	var r := kw_box
+	n.draw_rect(r.grow(3), INK2)
+	n.draw_rect(r, Color(0.13, 0.1, 0.12))
+	n.draw_rect(r, EMO_COL[k], false, 2.0)
+	var ic := _st_icon(k)
+	if ic != null:
+		n.draw_texture_rect(ic, Rect2((r.position + Vector2(18, 14)).round(), ic.get_size() * PX), false)
+	n.draw_string(f, r.position + Vector2(56, 36), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, EMO_COL[k])
+	var yy := r.position.y + 54
+	for l in lines:
+		n.draw_multiline_string(f, Vector2(r.position.x + 20, yy + z), l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 40, z, -1, l[1])
+		yy += f.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 40, z).y + 6
 
 # ================= 감정과 상태 이상 =================
 # 감정은 쌓이기만 하고(5까지), 터뜨리면 상태 이상 숫자가 됨. 효과가 날 때마다 숫자가 1씩 줄어듦
@@ -5930,6 +6059,7 @@ func _j(word: String, with_end: String, no_end: String) -> String:
 # ================= 귀신 정보 (귀신을 누르면) =================
 # 첫 쪽: 꼭 필요한 것만 네 묶음. 둘째 쪽: 쓰는 기술 전부
 var sheet_all := false           # 둘째 쪽을 보는 중
+var sheet_box := Rect2()         # 귀신 정보 창 자리
 var sheet_tab := Rect2()         # 쪽 넘기는 단추 자리
 
 # 묶음 [제목, 색, [글, ...]]
@@ -6026,6 +6156,7 @@ func _draw_foe_sheet(f: Font) -> void:
 	for r0 in rows:
 		hh += r0[2] + (0.0 if sheet_all else 8.0)
 	var r := Rect2(x0, maxf(6.0, (290.0 if not phone else 246.0) - hh / 2.0), w, hh)
+	sheet_box = r.grow(8)
 	_hide_under(r.grow(8))
 	_draw_panel(r.grow(8))
 	draw_string(f, r.position + Vector2(24, 38), "【%s】 %s" % [g["grade"], g["name"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1))
@@ -6471,8 +6602,11 @@ func _help_icon(n: Node2D, f: Font, id: String, c: Vector2) -> void:
 			bar.call(c, Color(0.4, 0.85, 0.75), 1.0, "+20")
 
 func _draw_help() -> void:
+	kw_help = []
 	if card_view != "":
 		_draw_card_view()
+	if kw_on != "":
+		_draw_kw()
 	if help_page < 0:
 		return
 	var n := help_node
@@ -7060,6 +7194,20 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]):
 		return
+	var kp: Vector2 = (make_input_local(event) as InputEventMouse).position
+	if kw_on != "":   # 뜻 창: 아무 데나 누르면 닫힘. 창 밖이면 그 자리도 같이 눌림 (칸으로 움직이기 등)
+		var kin := kw_box.has_point(kp)
+		kw_on = ""
+		help_node.queue_redraw()
+		if kin:
+			get_viewport().set_input_as_handled()
+			return
+	if event.button_index == MOUSE_BUTTON_LEFT and pile_view == "" and st_view == "" and info_on != "ghost":
+		var kw := _kw_at(kw_help if card_view != "" else kw_main, kp)
+		if kw != "":
+			_kw_open(kw, kp)
+			get_viewport().set_input_as_handled()
+			return
 	if card_view != "":
 		if not cv_show and CV_BTN.has_point((make_input_local(event) as InputEventMouse).position):
 			cv_show = true
@@ -7099,7 +7247,7 @@ func _draw_card_view() -> void:
 	n.draw_string(f, Vector2(x, r.position.y + 58), c["name"], HORIZONTAL_ALIGNMENT_LEFT, w, 28, Color(1, 0.9, 0.6))
 	n.draw_string(f, Vector2(x, r.position.y + 88), card_tip(id).split("\n")[1], HORIZONTAL_ALIGNMENT_LEFT, w, 16, Color(0.78, 0.76, 0.74))
 	var y := r.position.y + 122
-	n.draw_multiline_string(f, Vector2(x, y), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, w, 21, -1, Color(0.97, 0.95, 0.92))
+	_rich(n, f, Vector2(x, y), c["desc"], w, 21, Color(0.97, 0.95, 0.92))
 	y += f.get_multiline_string_size(c["desc"], HORIZONTAL_ALIGNMENT_LEFT, w, 21).y + 2
 	for k in ST_FOE:
 		if k in String(c["desc"]) and y < r.position.y + 236:
