@@ -1,0 +1,7 @@
+타격 소리는 모두 CC0(누구나 마음대로 써도 되고 이름을 안 밝혀도 됨) 녹음을 겹쳐서 만들었어요.
+모두 opengameart.org 에 올라온 묶음입니다.
+- qubodup: 37 hits/punches, 35 wooden cracks/hits/destructions, 8 wet squish impacts, bamboo stick swhoshes
+- rubberduck: 75 CC0 breaking/falling/hit, 40 CC0 water/splash/slime, 80 CC0 RPG SFX, 25 CC0 mud, 100 CC0 SFX (1, 2)
+- StarNinjas: 20 Sword Sound Effects
+- Kenney: RPG Audio
+- Fantasy Sound Effects (Tinysized SFX), Superpowers assets, RPG Sound Pack

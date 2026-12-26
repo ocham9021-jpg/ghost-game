@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 타격 모두"
+const VERSION := "12-26 진짜 소리"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -6467,7 +6467,7 @@ func _pat_pic(p: String, at: Vector2) -> void:
 # ================= 타격 (준비 → 기술 그림 → 멈춤·번쩍·밀림·흔들림) =================
 # 귀신마다 기술 이름과 그림. 아직 없는 귀신은 PAT_NAME 이름을 쓰고, 움츠렸다 치는 동작만 나옴
 const SKILL := {
-	"찢어진 우산": {"ring": ["우산 돌리기", "umb_spin", 0.23], "line": ["우산살 찌르기", "umb_stab", 0.22], "chase": ["따라오는 비", "umb_cloud", 0.42], "drop": ["장대비", "umb_rain", 0.29], "blast": ["쏟아지는 큰비", "umb_rain", 0.29]},
+	"찢어진 우산": {"ring": ["우산 돌리기", "umb_spin", 0.3], "line": ["우산살 찌르기", "umb_stab", 0.3], "chase": ["따라오는 비", "umb_cloud", 0.3], "drop": ["장대비", "umb_rain", 0.3], "blast": ["쏟아지는 큰비", "umb_rain", 0.3]},
 	"버려진 인형": {"ring": ["떼쓰기", "doll_ring", 0.3], "line": ["실 던지기", "doll_line", 0.3], "chase": ["어디 가", "doll_chase", 0.3], "blast": ["놓지 마", "doll_blast", 0.3]},
 	"불탄 부채": {"ring": ["불티 날리기", "fan_ring", 0.3], "line": ["불길 뻗기", "fan_line", 0.3], "fan": ["불부채질", "fan_fan", 0.3], "blast": ["활활 타오르기", "fan_blast", 0.3]},
 	"금 간 항아리": {"ring": ["쿵 찧기", "jar_ring", 0.3], "drop": ["새는 눈물", "jar_drop", 0.3], "blast": ["넘치는 눈물", "jar_blast", 0.3]},
