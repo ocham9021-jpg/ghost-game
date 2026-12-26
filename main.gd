@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 카드 자세히"
+const VERSION := "12-26 카드 자세히 2"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1363,6 +1363,7 @@ func _draw_reward(f: Font) -> void:
 	draw_string(f, Vector2(76, 108), "「%s」의 카드 중 1장" % reward_from + (", 아니면 귀신을 항아리에 봉인" if empty_jars > 0 else ". 빈 항아리가 있으면 귀신을 봉인할 수도 있어요"), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), INK2)
 	for i in reward_opts.size():
 		_draw_big_card(f, reward_opts[i], Rect2(_reward_x(i), 140, 260, 266))
+		_scene(self, f, reward_opts[i], Rect2(_reward_x(i) - 12, 474, 284, 128))
 	if empty_jars <= 0 or reward_opts.is_empty():
 		return
 	var who := _ghost_key(reward_from)
@@ -1540,7 +1541,7 @@ func _save_mugarok() -> void:
 	f.store_string(JSON.stringify(mugarok))
 
 func known_react(m: String) -> String:
-	var page: Dictionary = mugarok.get(g["name"], {})
+	var page: Dictionary = mugarok.get(g.get("name", ""), {})
 	return page.get(m, "?")
 
 func luck_bonus() -> int:
@@ -3703,6 +3704,7 @@ func _draw_bag(f: Font) -> void:
 	if bag_tab == 0:
 		_draw_big_card(f, sel, Rect2(box.position + Vector2(30, 30), Vector2(290, 290)))
 		_txt(f, box.position + Vector2(30, 356), "덱에 넣은 장수: %d" % int(deck_counts.get(sel, 0)), fs(17))
+		_scene(self, f, sel, Rect2(box.position + Vector2(20, 376), Vector2(310, 128)))
 		return
 	if bag_tab == 3:
 		if sel == "항아리 조각":
@@ -3742,7 +3744,7 @@ func _fix_deck() -> void:
 func _open_shop() -> void:
 	mode = "shop"
 	room_title = "상점"
-	room_text = "떠돌이 상인이 보따리를 풀었어요."
+	room_text = "떠돌이 상인이 보따리를 풀었어요. 카드를 누르면 때리는 모습이 나와요."
 	discard_mode = false
 	_new_offer()
 	shop_relic = _random_relic()
@@ -3832,7 +3834,7 @@ func _shop_start_discard() -> void:
 
 func _shop_cancel_discard() -> void:
 	discard_mode = false
-	room_text = "떠돌이 상인이 보따리를 풀었어요."
+	room_text = "떠돌이 상인이 보따리를 풀었어요. 카드를 누르면 때리는 모습이 나와요."
 	_shop_ui()
 
 func _discard_card(id: String) -> void:
@@ -4192,7 +4194,9 @@ func _draw_big_card(f: Font, id: String, r: Rect2) -> void:
 		sub = c["role"] + " · " + (KIND_LABEL.get(c["kind"], "") + " · " if attack else "") + cost
 	draw_string(f, r.position + Vector2(14, top + (50 if phone else 48)), sub, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, fs(14), strip)
 	draw_multiline_string(f, r.position + Vector2(14, top + 72), c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, fs(15), 3, INK)
-	draw_string(f, r.position + Vector2(14, r.size.y - 10), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(14), INK2)
+	var dh := minf(f.get_multiline_string_size(c["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, fs(15)).y, f.get_height(fs(15)) * 3.0)
+	if top + 72.0 - fs(15) + dh < r.size.y - 10.0 - fs(14) + 4.0:   # 설명이 길면 글자가 겹치지 않게 뺌
+		draw_string(f, r.position + Vector2(14, r.size.y - 10), "가진 장수: %d" % int(owned.get(id, 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(14), INK2)
 
 # ================= 보이게 하기 =================
 func _float(text: String, at: Vector2, col: Color) -> void:
@@ -4276,7 +4280,7 @@ func _process(delta: float) -> void:
 			e["t"] = float(e["t"]) + delta * float(e["speed"])
 		fx_list = fx_list.filter(func(e): return not _fx_done(e))
 		queue_redraw()
-	elif mode == "map":
+	elif mode in ["map", "reward"] or (mode == "bag" and bag_tab == 0):
 		queue_redraw()   # 갈 수 있는 곳이 은은하게 빛나게
 	elif mode == "battle" and (guard > 0 or (not stains.is_empty() and _stain_fx() != "")):
 		queue_redraw()
@@ -4560,6 +4564,8 @@ func card_tip(id: String) -> String:
 	else:
 		lines.append("한 풀기 카드 · %s · 행동 토큰 1%s" % [c["method"], " + 한 토큰 1 (+20% 켜짐)" if boost else ""])
 	lines.append(c["desc"])
+	if g.is_empty():   # 아직 싸운 귀신이 없음 (게임을 새로 켠 때)
+		return "\n".join(PackedStringArray(lines))
 	if c["type"] == "soothe":
 		var k := known_react(c["method"])
 		if k == "?":
