@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 토큰·제물상"
+const VERSION := "12-26 타격 우산"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1457,6 +1457,9 @@ func hit_ghost(kind: String, base: float) -> void:
 		word = "강함..."
 		fcol = Color(0.5, 0.65, 1)
 	_float("-%d %s" % [int(dmg), word], hex_to_pixel(ghost) + Vector2(-30, -40), fcol)
+	var lag := ATK_FRAME_TIME * 2.0 if atk_anim_t == 0.0 else 0.0   # 휘두르는 팔이 닿을 때까지
+	floats[-1]["t"] = -lag
+	_impact(cur, 2.0 if mult > 1.0 else 1.0, hex_to_pixel(ghost) - hex_to_pixel(player), "hit_weak" if mult > 1.0 else "hit_foe", lag)
 	if mult > 1.0:
 		_fx("crit", hex_to_pixel(ghost) + Vector2(-6, 10), 1.19)
 	else:
@@ -2124,7 +2127,7 @@ func _axis_dir(h: Vector2i) -> int:
 
 func _update_chase() -> void:
 	# 범위가 줄어든 턴에는 따라오지 않음 (사라진 칸은 정말 안전)
-	if not chase_on or shrink or no_follow or player in danger:
+	if not chase_on or chase_followed or shrink or no_follow or player in danger:
 		return
 	var old := _chase_area()
 	var best := chase_center
@@ -2148,6 +2151,11 @@ func _update_chase() -> void:
 
 # 귀신들 차례: 모두 공격 → 얼룩·금줄 정리 → 모두 이동 → 잡귀 → 다음 공격 정하기
 func _ghost_turn() -> void:
+	if _ghost_hits():
+		_ghost_moves()
+
+# 모두 때리기. 싸움이 이어지면 true
+func _ghost_hits() -> bool:
 	var notes := []
 	_check_march()
 	march_done = false
@@ -2166,13 +2174,16 @@ func _ghost_turn() -> void:
 			dodged = true
 		notes.append((("짚신" if march_on else _who()) + ": " + message) if _is_pair() else message)
 		if mode != "battle" or game_over:
-			return
+			return false
 	message = " / ".join(PackedStringArray(notes))
 	# 붉은 칸에서 빠져나온 보상은 한 턴에 한 번, 아무한테도 안 맞았을 때만
 	if dodged and not got_hit:
 		next_turn_han += 1
 		if _is_pair():
 			message += " / 모두 피해서 다음 턴 한 토큰 +1"
+	return true
+
+func _ghost_moves() -> void:
 	_field_tick()
 	if game_over:
 		return
@@ -2208,7 +2219,7 @@ func _foe_attack(already_hit: bool) -> String:
 	_update_chase()
 	var atk_names := []
 	for pn in cur_pattern.split("+"):
-		atk_names.append(PAT_NAME.get(pn, pn))
+		atk_names.append(_pat_name(g, pn))
 	var atk_line := "%d턴 귀신: %s 공격 [%s]" % [turn, "+".join(PackedStringArray(atk_names)), tiles_text(danger)]
 	if "fan" in cur_pattern.split("+") and danger.size() > 0:
 				# 부채 한 번 휘두르기: 반달 모양 불길 (정한 자리·방향 그대로)
@@ -2226,6 +2237,7 @@ func _foe_attack(already_hit: bool) -> String:
 			guard -= stop
 			message = "막았어요! 방어 -%d" % stop
 			_float("막음 %d" % stop, hex_to_pixel(player) + Vector2(-20, -34), EMO_COL["방어"])
+			_impact(-1, 0.7, hex_to_pixel(player) - hex_to_pixel(ghost), "block", 0.0, false)
 			if _jar_on("깨진 거울"):
 				_emo_add("억울", 2)
 			if reflecting:
@@ -2734,6 +2746,8 @@ func _on_card(i: int) -> void:
 	_build_battle_ui()
 
 func _on_end_turn() -> void:
+	if show_t >= 0.0:
+		return
 	aim = -1
 	info_on = ""
 	jar_sel = -1
@@ -2742,8 +2756,13 @@ func _on_end_turn() -> void:
 	var pre := _do_possess()
 	if mode == "battle" and not game_over:
 		pre += _burn_all()
+	if mode == "battle" and not game_over and _show_start(pre):
+		return   # 때리는 모습을 보여 준 뒤 _show_step 이 이어서 함
 	if mode == "battle" and not game_over:
 		_ghost_turn()
+	_end_turn_rest(pre)
+
+func _end_turn_rest(pre: String) -> void:
 	if mode == "battle" and not game_over:
 		message = pre + message
 	if mode == "battle" and not game_over:
@@ -2830,7 +2849,7 @@ func _on_boost() -> void:
 
 # ================= 입력 =================
 func _unhandled_input(event: InputEvent) -> void:
-	if tall:
+	if tall or (show_t >= 0.0 and mode == "battle"):
 		return
 	if event is InputEventMouse:
 		event = make_input_local(event)
@@ -2965,7 +2984,7 @@ func _tile_lines(h: Vector2i) -> Array:
 			var pns := []
 			for pn in String(_foe(i, "cur_pattern")).split("+"):
 				if pn != "charge":
-					pns.append(PAT_NAME.get(pn, pn))
+					pns.append(_pat_name(gd, pn))
 			out.append(["위험한 칸 · %s의 %s" % ["짚신" if lane else who, "+".join(PackedStringArray(pns))], Color(1, 0.5, 0.5), 17])
 			out.append(["턴을 끝낼 때 여기 있으면 체력 -%d, %s +%d" % [MARCH_DMG if lane else HIT_DMG, gd["han"], 2 if burst else 1], Color(1, 1, 1), 14])
 			if burst:
@@ -3005,7 +3024,7 @@ func _tile_lines(h: Vector2i) -> Array:
 		if h in ob["cells"]:
 			out.append(["막힌 칸", Color(0.8, 0.78, 0.75), 17])
 			out.append(["나도 귀신도 못 지나가요. 공격은 지나가요", Color(1, 1, 1), 14])
-	if not out.is_empty() and h != player and dist(h, player) == 1 and can_move() and h in cells:
+	if not out.is_empty() and h != player and dist(h, player) == 1 and can_move() and show_t < 0.0 and h in cells:
 		out.append(["짧게 누르면 이동해요", sub, 13])
 	return out
 
@@ -3013,10 +3032,10 @@ func _tile_lines(h: Vector2i) -> Array:
 func _draw() -> void:
 	var f := KFONT
 	if not phone:
-		draw_rect(Rect2(-position, get_viewport_rect().size), Color(0.11, 0.09, 0.12))
+		draw_rect(Rect2(-position, get_viewport_rect().size).grow(20), Color(0.11, 0.09, 0.12))
 	else:
 		var vs := get_viewport_rect().size
-		draw_rect(Rect2(-position, vs), Color(0.11, 0.09, 0.12))
+		draw_rect(Rect2(-position, vs).grow(20), Color(0.11, 0.09, 0.12))
 		if tall:
 			draw_string(f, Vector2(0, 300), "폰을 옆으로 눕혀 주세요", HORIZONTAL_ALIGNMENT_CENTER, 1280, 88, Color(0.99, 0.95, 0.82))
 			draw_string(f, Vector2(0, 420), "안 돌아가면 화면 회전 잠금을 꺼 주세요", HORIZONTAL_ALIGNMENT_CENTER, 1280, 54, Color(0.8, 0.75, 0.65))
@@ -3077,7 +3096,7 @@ func _draw() -> void:
 	var cz := {}
 	var wz := {}
 	var nz := {}
-	for fi in _foe_ids():
+	for fi in ([] if show_t >= 0.0 and show_hit else _foe_ids()):   # 친 뒤에는 빨간 칸을 지움
 		for dh in _foe(fi, "danger"):
 			dz[dh] = true
 			var ang: bool = _foe(fi, "angry")
@@ -3164,7 +3183,7 @@ func _draw() -> void:
 		elif aim_id != "" and card_range(aim_id, h):
 			draw_colored_polygon(hex_points(h, 7.0), Color(aim_col.r, aim_col.g, aim_col.b, 0.25))
 			draw_polyline(inner, aim_col, 4.0)
-		elif aim_id == "" and jar_aim < 0 and dist(h, player) == 1 and can_move() and _foe_at(h) < 0 and h in cells and not game_over:
+		elif aim_id == "" and jar_aim < 0 and dist(h, player) == 1 and can_move() and show_t < 0.0 and _foe_at(h) < 0 and h in cells and not game_over:
 			draw_polyline(inner, Color(0.3, 0.95, 0.5), 4.0)
 			_mark("mark_move", hex_to_pixel(h).round(), 0.7)
 		if ropes.has(h):
@@ -3222,13 +3241,15 @@ func _draw() -> void:
 			_draw_foe(f, fi == sel)
 	_use_foe(sel)
 	var p := hex_to_pixel(player)
-	_draw_player_shape(p)
+	_draw_burst()
+	_draw_player_shape(p + _hit_shift(-1))
 	_draw_obstacles()
 	if guard > 0:
 		draw_arc(p, 25, 0, TAU, 32, EMO_COL["방어"], 3.0)
 		if USE_FX:
 			_draw_fx_at("shield", p + Vector2(0, 22), fx_clock, 1.3)
 	_draw_fx_list(true)
+	_draw_show()
 	if phone:
 		_draw_phone_battle(f, sel, aim_id)
 		_draw_floats(f)
@@ -3280,6 +3301,8 @@ func _draw_floats(f: Font) -> void:
 	# 떠오르는 글자
 	for fl in floats:
 		var tt: float = fl["t"]
+		if tt < 0.0:
+			continue   # 아직 닿기 전
 		var fc: Color = fl["color"]
 		fc.a = 1.0 - tt / 1.4
 		draw_string(f, fl["pos"] + Vector2(0, -30 * tt), fl["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs(20), fc)
@@ -3294,9 +3317,9 @@ func _draw_foe(f: Font, picked: bool) -> void:
 	if _is_pair() and picked and _foe_ids().size() > 1:
 		draw_arc(gp + Vector2(0, 12), 26, 0, TAU, 32, Color(1, 0.95, 0.6, 0.8), 2.0)
 	_ground(gp + Vector2(0, 14), 31.0, Color(1.0, 0.52, 0.45))
-	_draw_ghost_shape(gp, g["grade"], node_type == "boss")
+	_draw_ghost_shape(gp + _hit_shift(cur) + _show_shift(cur), g["grade"], node_type == "boss")
 	# 다음 공격은 머리 위에 따로 (_draw_intent)
-	if chase_on:
+	if chase_on and show_t < 0.0:
 		draw_arc(hex_to_pixel(chase_center), 12, 0, TAU, 20, Color(1, 0.6, 0.2), 3.0)
 
 # 이름 아래: 감정과 약점
@@ -4217,6 +4240,7 @@ func _stain_fx() -> String:
 	return ""
 
 func _process(delta: float) -> void:
+	delta = _hit_step(delta)
 	fx_clock += delta
 	if not fx_list.is_empty():
 		for e in fx_list:
@@ -4577,7 +4601,7 @@ func _draw_ghost_shape(c: Vector2, grade: String, boss: bool) -> void:
 		var sz := gt.get_size() * PX
 		var bob := sin(fx_clock * 2.2) * 2.0
 		var foot := c + Vector2(0, 14 * SIZE / 36.0 + bob)
-		draw_texture_rect(gt, Rect2((foot - Vector2(sz.x / 2.0, sz.y)).round(), sz), false)
+		draw_texture_rect(_white(gt) if _flashing(cur) else gt, Rect2((foot - Vector2(sz.x / 2.0, sz.y)).round(), sz), false)
 		return
 	var col: Color = GRADE_COLORS.get(grade, Color(0.85, 0.85, 0.95))
 	if boss:
@@ -4629,7 +4653,7 @@ func _draw_player_shape(c: Vector2) -> void:
 		var k := SIZE / 36.0
 		var sz := player_tex.get_size() * PX
 		var feet := c + Vector2(0, 16 * k)
-		draw_texture_rect(player_tex, Rect2((feet - Vector2(sz.x / 2.0, sz.y)).round(), sz), false)
+		draw_texture_rect(_white(player_tex) if _flashing(-1) else player_tex, Rect2((feet - Vector2(sz.x / 2.0, sz.y)).round(), sz), false)
 		return
 	# 몸 (도포)
 	var body := PackedVector2Array([c + Vector2(-9, 14), c + Vector2(9, 14), c + Vector2(6, -2), c + Vector2(-6, -2)])
@@ -4818,7 +4842,7 @@ func _draw_info_popup(f: Font) -> void:
 		lines.append(["%s의 이번 공격" % String(_foe(info_idx, "g")["name"]), Color(1, 1, 1), 17])
 		var pat := String(_foe(info_idx, "cur_pattern"))
 		for pn in pat.split("+"):
-			lines.append(["「%s」" % String(PAT_NAME.get(pn, pn)).trim_suffix("!"), Color(1, 0.6, 0.6), 16])
+			lines.append(["「%s」" % _pat_name(_foe(info_idx, "g"), pn).trim_suffix("!"), Color(1, 0.6, 0.6), 16])
 			lines.append([PATTERN_TEXT.get(pn, ""), Color(1, 1, 1), 14])
 		if pat != "rest" and pat != "charge":
 			lines.append(["맞으면 체력 -%d, %s" % [MARCH_DMG if pat == "march" else HIT_DMG, _foe(info_idx, "g")["han"]] + " 쌓임", Color(1, 0.8, 0.5), 14])
@@ -4952,6 +4976,7 @@ func _hurt_foe(n: int, why: String) -> void:
 	if foe_end != "" or n <= 0:
 		return
 	ghost_hp -= n
+	_impact(cur, 0.0, Vector2.ZERO, "")
 	_float("-%d %s" % [n, why], hex_to_pixel(ghost) + Vector2(-30, -40), EMO_COL.get(why, Color(1, 0.8, 0.5)))
 	battle_log.append("%d턴 귀신: %s 피해 %d (%s)" % [turn, why, n, tile_name(ghost)])
 	if ghost_hp <= 0:
@@ -4961,6 +4986,7 @@ func _hurt_me(n: int, why := "") -> void:
 	if n <= 0 or game_over:
 		return
 	player_hp -= n
+	_impact(-1, 3.0 if n >= 10 else (2.0 if why == "" else 0.8), hex_to_pixel(player) - hex_to_pixel(ghost), "hit_me")
 	_float(("-%d %s" % [n, why]).strip_edges(), hex_to_pixel(player) + Vector2(-16, -34), Color(1, 0.35, 0.35))
 	if why != "":
 		battle_log.append("%d턴 나: %s 피해 %d" % [turn, why, n])
@@ -5779,7 +5805,7 @@ func _sheet_blocks() -> Array:
 	var out := []
 	var now := []
 	for pn in cur_pattern.split("+"):
-		now.append("%s: %s" % [String(PAT_NAME.get(pn, pn)).trim_suffix("!"), PATTERN_TEXT.get(pn, "")])
+		now.append("%s: %s" % [_pat_name(g, pn).trim_suffix("!"), PATTERN_TEXT.get(pn, "")])
 	out.append(["이번 공격", Color(1, 0.55, 0.5), now])
 	var hit := []
 	for part in [["약점", 1, "1.5배"], ["강함", -1, "절반"]]:
@@ -5817,7 +5843,7 @@ func _sheet_right() -> Array:
 		pats.append("charge")
 	for pn in pats:
 		var on: bool = pn in now or (pn == "charge" and "blast" in now)
-		out.append([PATTERN_TEXT[pn], Color(1, 0.85, 0.82) if on else Color(0.9, 0.9, 0.92), 14, ("▶" if on else "") + String(PAT_NAME[pn]).trim_suffix("!"), Color(1, 0.5, 0.45) if on else Color(1, 0.8, 0.6), pn])
+		out.append([PATTERN_TEXT[pn], Color(1, 0.85, 0.82) if on else Color(0.9, 0.9, 0.92), 14, ("▶" if on else "") + _pat_name(g, pn).trim_suffix("!"), Color(1, 0.5, 0.45) if on else Color(1, 0.8, 0.6), pn])
 	var tr := []
 	if _is_pair():
 		tr.append("둘이 같이 있으면 한 번에 치는 칸이 그림보다 적음")
@@ -6022,7 +6048,7 @@ func _intent(i: int) -> Array:
 	var pat := String(_foe(i, "cur_pattern"))
 	var nm := []
 	for pn in pat.split("+"):
-		nm.append(String(PAT_NAME.get(pn, pn)).trim_suffix("!"))
+		nm.append(_pat_name(_foe(i, "g"), pn).trim_suffix("!"))
 	var t := "+".join(PackedStringArray(nm))
 	if pat == "rest" or pat == "":
 		return ["i_rest", "", t]
@@ -6435,3 +6461,288 @@ func _pat_pic(p: String, at: Vector2) -> void:
 			elif h == pc[0]:
 				draw_circle(c, 3.6, Color(0.08, 0.06, 0.08))
 				draw_circle(c, 2.8, Color(0.4, 0.95, 0.55))
+
+
+# ================= 타격 (준비 → 기술 그림 → 멈춤·번쩍·밀림·흔들림) =================
+# 귀신마다 기술 이름과 그림. 아직 없는 귀신은 PAT_NAME 이름을 쓰고, 움츠렸다 치는 동작만 나옴
+const SKILL := {
+	"찢어진 우산": {"ring": ["우산 돌리기", "umb_spin", 0.23], "line": ["우산살 찌르기", "umb_stab", 0.22], "chase": ["따라오는 비", "umb_cloud", 0.42], "drop": ["장대비", "umb_rain", 0.29]},
+}   # 이름, 그림·소리 파일, 소리에서 가장 센 순간(초)
+const HIT_AT := 0.52      # 치는 순간
+const SHOW_END := 0.95    # 귀신이 움직이기 시작
+var show_t := -1.0
+var show_hit := false     # 치는 순간이 지났는지
+var show_go := false      # 때린 뒤에도 싸움이 이어지는지
+var show_pre := ""
+var shows: Array = []     # {foe, id, pat, from, to, cells, snd_at}
+var burst_cells: Array = []
+var burst_t := 9.0
+var burst_col := Color.WHITE
+var stop_t := 0.0         # 멈춤이 남은 시간
+var shake_t := 9.0
+var shake_p := 0.0
+var hits := {}            # 누구(-1 = 나) -> {t, dir, flash}
+var hits_wait: Array = []
+var white_tex := {}
+var show_tex := {}
+var snd_list: Array = []
+var snd_res := {}
+
+func _pat_name(gd: Dictionary, pn: String) -> String:
+	var sk: Dictionary = SKILL.get(gd["name"], {})
+	return sk[pn][0] if sk.has(pn) else String(PAT_NAME.get(pn, pn))
+
+func _headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+func _play(id: String, vol := -3.0) -> void:
+	if id == "" or _headless():
+		return
+	if not snd_res.has(id):
+		var pth := "res://art/sfx/%s.wav" % id
+		snd_res[id] = load(pth) if ResourceLoader.exists(pth) else null
+	if snd_res[id] == null:
+		return
+	if snd_list.is_empty():
+		for i in 8:
+			var np := AudioStreamPlayer.new()
+			add_child(np)
+			snd_list.append(np)
+	var pl: AudioStreamPlayer = snd_list.pop_front()
+	snd_list.append(pl)
+	pl.stream = snd_res[id]
+	pl.volume_db = vol
+	pl.pitch_scale = randf_range(0.95, 1.05)
+	pl.play()
+
+# 맞는 순간. power 0 = 번쩍이기만
+func _impact(who: int, power: float, dir: Vector2, snd: String, lag := 0.0, flash := true) -> void:
+	if _headless():
+		return
+	hits_wait.append({"who": who, "p": power, "dir": dir.normalized(), "snd": snd, "lag": lag, "flash": flash})
+
+func _hit_step(delta: float) -> float:
+	shake_t += delta
+	var off := Vector2.ZERO
+	if shake_t < 0.26 and shake_p > 0.0:
+		var a := shake_p * 3.5 * (1.0 - shake_t / 0.26)
+		off = (Vector2(sin(shake_t * 95.0), cos(shake_t * 78.0) * 0.7) * a / PX).round() * PX
+	get_viewport().canvas_transform.origin = off
+	if stop_t > 0.0:
+		stop_t -= delta
+		queue_redraw()
+		return 0.0
+	for w in hits_wait.duplicate():
+		w["lag"] = float(w["lag"]) - delta
+		if float(w["lag"]) <= 0.0:
+			hits_wait.erase(w)
+			hits[w["who"]] = {"t": 0.0, "dir": w["dir"], "p": w["p"], "flash": w["flash"]}
+			if float(w["p"]) > 0.0:
+				shake_t = 0.0
+				shake_p = w["p"]
+				stop_t = 0.05 + 0.02 * float(w["p"])
+			_play(w["snd"])
+	for k in hits.keys():
+		hits[k]["t"] = float(hits[k]["t"]) + delta
+		if float(hits[k]["t"]) > 0.3:
+			hits.erase(k)
+	burst_t += delta
+	if show_t >= 0.0:
+		_show_step(delta)
+	return delta
+
+func _flashing(who: int) -> bool:
+	return hits.has(who) and hits[who]["flash"] and float(hits[who]["t"]) < 0.09
+
+func _hit_shift(who: int) -> Vector2:
+	if not hits.has(who) or float(hits[who]["p"]) <= 0.0:
+		return Vector2.ZERO
+	var t: float = float(hits[who]["t"]) / 0.3
+	return ((hits[who]["dir"] as Vector2) * sin(PI * sqrt(t)) * (6.0 + 3.0 * float(hits[who]["p"])) / PX).round() * PX
+
+# 그림을 하얗게
+func _white(t: Texture2D) -> Texture2D:
+	if not white_tex.has(t):
+		var im := t.get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		for y in im.get_height():
+			for x in im.get_width():
+				im.set_pixel(x, y, Color(1, 1, 1, im.get_pixel(x, y).a))
+		white_tex[t] = ImageTexture.create_from_image(im)
+	return white_tex[t]
+
+# 귀신 차례 보여 주기 시작. 보여 줄 공격이 없으면 false
+func _show_start(pre: String) -> bool:
+	if _headless():
+		return false
+	_check_march()
+	shows.clear()
+	burst_cells.clear()
+	var keep := cur
+	for i in _foe_ids():
+		if march_on and i != march_lead:
+			continue
+		_use_foe(i)
+		_update_chase()
+		if danger.is_empty() or resting:
+			continue
+		burst_col = EMO_COL[g["han"]]
+		burst_cells.append_array(danger)
+		var left: Array = danger.duplicate()
+		var pats := cur_pattern.split("+")
+		var sk: Dictionary = SKILL.get(g["name"], {})
+		var from := hex_to_pixel(ghost)
+		for pn in ["chase", "line", "ring", "drop"]:
+			if not (pn in pats) or not sk.has(pn):
+				continue
+			var e := {"foe": i, "id": sk[pn][1], "pat": pn, "from": from, "to": from, "cells": [], "snd": HIT_AT - float(sk[pn][2])}
+			match pn:
+				"chase":
+					e["to"] = hex_to_pixel(player if player in danger else chase_center)
+					left.erase(chase_center)
+				"line":
+					# 빨간 칸이 가장 길게 이어진 쪽으로
+					var best := 0
+					for d in DIRS:
+						var k := 0
+						while (ghost + d * (k + 1)) in danger:
+							k += 1
+						if k > best:
+							best = k
+							e["to"] = hex_to_pixel(ghost + d * k)
+							e["dir"] = d
+					if best == 0:
+						continue
+					for k in range(1, best + 1):
+						left.erase(ghost + e["dir"] * k)
+						if ghost + e["dir"] * k == player:
+							e["to"] = hex_to_pixel(player)
+				"ring":
+					for d in DIRS:
+						left.erase(ghost + d)
+				"drop":
+					for h in left:
+						e["cells"].append(hex_to_pixel(h))
+			shows.append(e)
+		if shows.is_empty() or shows[-1]["foe"] != i:
+			shows.append({"foe": i, "id": "", "pat": "", "from": from, "to": hex_to_pixel(player), "cells": [], "snd": 9.0})
+	_use_foe(keep)
+	if shows.is_empty():
+		return false
+	show_pre = pre
+	show_t = 0.0
+	show_hit = false
+	show_go = false
+	message = ""
+	# 보여 주는 동안 단추가 안 눌리게
+	var wall := Control.new()
+	wall.position = Vector2(-600, -300)
+	wall.size = Vector2(2600, 1500)
+	wall.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui.add_child(wall)
+	queue_redraw()
+	return true
+
+func _show_step(delta: float) -> void:
+	show_t += delta
+	for e in shows:
+		if show_t >= float(e["snd"]):
+			e["snd"] = 99.0
+			_play(e["id"], -6.0)
+	if not show_hit and show_t >= HIT_AT:
+		show_hit = true
+		burst_t = 0.0
+		show_go = mode == "battle" and not game_over and _ghost_hits()
+		if not show_go:
+			show_t = -1.0
+			_end_turn_rest(show_pre)
+			return
+	if show_hit and show_t >= SHOW_END:
+		show_t = -1.0
+		if mode == "battle" and not game_over:
+			_ghost_moves()
+		_end_turn_rest(show_pre)
+
+# 치기 전에 움츠렸다가 앞으로
+func _show_shift(who: int) -> Vector2:
+	if show_t < 0.0:
+		return Vector2.ZERO
+	for e in shows:
+		if e["foe"] == who:
+			var dir: Vector2 = (e["to"] - e["from"]).normalized()
+			if e["pat"] in ["ring", "drop"] or dir == Vector2.ZERO:
+				dir = Vector2(0, 1)
+			var k := 0.0
+			if show_t < 0.3:
+				k = -8.0 * sin(PI / 2.0 * show_t / 0.3)
+			elif show_t < HIT_AT:
+				k = lerpf(-8.0, 12.0, pow((show_t - 0.3) / (HIT_AT - 0.3), 2.0))
+			else:
+				k = 12.0 * maxf(0.0, 1.0 - (show_t - HIT_AT) / 0.25)
+			return (dir * k / PX).round() * PX
+	return Vector2.ZERO
+
+# 맞는 칸이 번쩍
+func _draw_burst() -> void:
+	if burst_t > 0.28:
+		return
+	var a := 0.6 * (1.0 - burst_t / 0.28)
+	for h in burst_cells:
+		draw_colored_polygon(hex_points(h, 3.0), Color(burst_col.lightened(0.45), a))
+
+# 기술 그림 4장 가운데 하나. at = 그림 가운데
+func _frame(id: String, fi: int, at: Vector2, flip_x := false, flip_y := false) -> void:
+	if not show_tex.has(id):
+		var pth := "res://art/fx/%s.png" % id
+		show_tex[id] = load(pth) if ResourceLoader.exists(pth) else null
+	var t: Texture2D = show_tex[id]
+	if t == null:
+		return
+	var w := t.get_width() / 4.0
+	var sz := Vector2(w, t.get_height()) * PX
+	draw_set_transform(at.round(), 0.0, Vector2(-1.0 if flip_x else 1.0, -1.0 if flip_y else 1.0))
+	draw_texture_rect_region(t, Rect2(-sz / 2.0, sz), Rect2(w * fi, 0, w, t.get_height()))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_show() -> void:
+	if show_t < 0.0:
+		return
+	var t := show_t
+	for e in shows:
+		var id: String = e["id"]
+		match e["pat"]:
+			"ring":
+				if t > 0.16 and t < 0.82:
+					_frame(id, int(t / 0.05) % 3 if t < HIT_AT + 0.04 else 3, e["from"])
+			"line":
+				var dv: Vector2 = (e["to"] - e["from"]).normalized()
+				var slant := absf(dv.y) > 0.3
+				var tip: Vector2 = e["to"] - dv * 40.0
+				var back: Vector2 = e["from"] - dv * 4.0
+				if t > 0.12 and t < 0.86:
+					var at := tip
+					var fi := 3
+					if t < 0.3:
+						at = back - dv * 14.0 * (t - 0.12) / 0.18
+						fi = 0
+					elif t < HIT_AT:
+						at = (back - dv * 14.0).lerp(tip, pow((t - 0.3) / (HIT_AT - 0.3), 2.0))
+						fi = 1
+					elif t < 0.68:
+						fi = 2
+					_frame(id + "60" if slant else id, fi, at, dv.x < 0.0, slant and dv.y < 0.0)
+			"chase":
+				if t > 0.06 and t < 0.9:
+					_frame(id, 0 if t < 0.2 else (1 if t < 0.38 else (2 if t < 0.72 else 3)), e["to"] + Vector2(0, -46))
+			"drop":
+				var n := 0
+				for c in e["cells"]:
+					var lt := t - n * 0.05
+					n += 1
+					if lt < 0.3 or lt > 0.92:
+						continue
+					var fi := 0 if lt < 0.44 else (1 if lt < HIT_AT else (2 if lt < 0.7 else 3))
+					var up := -90.0 * (0.44 - lt) / 0.14 if lt < 0.44 else 0.0
+					_frame(id, fi, c + Vector2(0, -46 + up))
