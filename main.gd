@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 다시 뽑기, 명상 한"
+const VERSION := "12-26 카드 3장 받기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1324,12 +1324,39 @@ func _after_win(text: String) -> void:
 		return
 	_finish_ghost(text)
 
-# 한 풀기 보상: 그 귀신의 쌓기·터뜨리기·특수가 1장씩
+# 한 풀기 보상: 그 귀신의 카드를 한 장씩 뽑아 3장을 다 줌
+const REWARD_ODDS := [50.0, 30.0, 20.0]   # 쌓기, 터뜨리기, 특수
+const REWARD_AGAIN := 0.2                 # 앞에서 나온 종류·카드는 다음 장에서 나올 확률이 5분의 1
 func _reward_pool() -> Array:
 	var key := _ghost_key(g["name"])
+	var out := _reward_draw(FOE_CARDS[KIN.get(key, key)], true)
+	return out if out.size() == 3 else _reward_draw(FOE_CARDS[KIN.get(key, key)], false)   # 거의 다 모았으면 3장 넘게도 나옴
+
+func _reward_draw(groups: Array, cap: bool) -> Array:
 	var out := []
-	for group in FOE_CARDS[KIN.get(key, key)]:
-		out.append(group.pick_random())
+	var odds := REWARD_ODDS.duplicate()
+	for n in 3:
+		var ws := []   # [카드, 종류, 무게]
+		var total := 0.0
+		for k in groups.size():
+			var ok: Array = groups[k].filter(func(id): return not cap or int(owned.get(id, 0)) + out.count(id) < COPY_MAX)
+			var sum := 0.0
+			for id in ok:
+				sum += pow(REWARD_AGAIN, out.count(id))
+			for id in ok:
+				ws.append([id, k, odds[k] * pow(REWARD_AGAIN, out.count(id)) / sum])
+				total += float(ws[-1][2])
+		if ws.is_empty():
+			return out
+		var x := randf() * total
+		var got: Array = ws[-1]
+		for w in ws:
+			x -= float(w[2])
+			if x < 0.0:
+				got = w
+				break
+		out.append(got[0])
+		odds[got[1]] *= REWARD_AGAIN
 	return out
 
 func _show_reward(text: String) -> void:
@@ -1339,18 +1366,20 @@ func _show_reward(text: String) -> void:
 	reward_opts = rw["opts"]
 	reward_from = rw["from"]
 	_clear_ui()
-	for i in reward_opts.size():
-		_btn("이 카드 고르기", Vector2(_reward_x(i), 416), Vector2(260, 46), _pick_reward.bind(reward_opts[i]))
+	_btn("카드 %d장 다 받기" % reward_opts.size(), Vector2(_reward_x(0), 416), Vector2(_reward_x(2) + 260 - _reward_x(0), 50), _pick_reward)
 	if empty_jars > 0:
-		_btn("항아리에 봉인하기", Vector2(_reward_x(3), 416), Vector2(260, 46), _pick_seal)
+		_btn("항아리에 봉인하기", Vector2(_reward_x(3), 416), Vector2(260, 50), _pick_seal)
 	queue_redraw()
 
 func _reward_x(i: int) -> float:
 	return 76.0 + i * 290.0 if empty_jars > 0 else 200.0 + i * 300.0
 
-func _pick_reward(id: String) -> void:
-	owned[id] = int(owned.get(id, 0)) + 1
-	_reward_next(reward_text + " 「%s」을(를) 얻었어요! (덱 짜기에서 넣을 수 있어요)" % CARDS[id]["name"])
+func _pick_reward() -> void:
+	var got := []
+	for id in reward_opts:
+		owned[id] = int(owned.get(id, 0)) + 1
+		got.append("「%s」" % CARDS[id]["name"])
+	_reward_next(reward_text + " 카드 %d장을 얻었어요: %s" % [got.size(), ", ".join(PackedStringArray(got))])
 
 func _pick_seal() -> void:
 	var who := _ghost_key(reward_from)
@@ -1367,8 +1396,8 @@ func _reward_next(text: String) -> void:
 	_finish_ghost(text)
 
 func _draw_reward(f: Font) -> void:
-	draw_string(f, Vector2(76, 76), "한이 풀렸어요. 하나만 고르세요 (카드를 누르면 자세히)", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
-	draw_string(f, Vector2(76, 108), "「%s」의 카드 중 1장" % reward_from + (", 아니면 귀신을 항아리에 봉인" if empty_jars > 0 else ". 빈 항아리가 있으면 귀신을 봉인할 수도 있어요"), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), INK2)
+	draw_string(f, Vector2(76, 76), "한이 풀렸어요. 카드 3장을 받아요" if empty_jars <= 0 else "한이 풀렸어요. 카드 3장이나 봉인 중에 고르세요", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, INK)
+	draw_string(f, Vector2(76, 108), "「%s」의 카드예요. 카드를 누르면 자세히 볼 수 있어요" % reward_from + ("" if empty_jars > 0 else ". 빈 항아리가 있으면 귀신을 봉인할 수도 있어요"), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(18), INK2)
 	for i in reward_opts.size():
 		_draw_big_card(f, reward_opts[i], Rect2(_reward_x(i), 140, 260, 266))
 	if empty_jars <= 0 or reward_opts.is_empty():
@@ -6338,7 +6367,7 @@ const HELP_R := Rect2(170, 40, 940, 640)
 const HELP := [
 	["이기는 법", [
 		["bar_hp", "쓰러트리기", "공격 카드로 귀신의 체력(빨간 막대)을 0으로 만들어요.\n항아리 조각을 얻어요."],
-		["bar_han", "한 풀기", "한 풀기 카드로 귀신의 한(보라 막대)을 0으로 만들어요.\n그 귀신의 카드 1장을 얻거나, 빈 항아리에 봉인해서 데리고 다녀요."],
+		["bar_han", "한 풀기", "한 풀기 카드로 귀신의 한(보라 막대)을 0으로 만들어요.\n그 귀신의 카드 3장을 얻거나, 빈 항아리에 봉인해서 데리고 다녀요."],
 		["me", "지는 때", "내 체력이 0이 되면 져요. 그러면 지도 맨 아래부터 다시 시작해요."],
 		["node_boss", "끝", "지도를 한 층씩 올라가서 맨 위 우두머리를 이기면 끝나요."],
 	]],
