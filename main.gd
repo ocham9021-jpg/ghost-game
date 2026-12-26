@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 소리 다르게"
+const VERSION := "12-26 퍽 빼기"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1461,7 +1461,7 @@ func hit_ghost(kind: String, base: float) -> void:
 	floats[-1]["t"] = -lag
 	_impact(cur, 2.0 if mult > 1.0 else 1.0, hex_to_pixel(ghost) - hex_to_pixel(player), _card_snd(kind), lag)
 	if mult > 1.0:
-		_impact(cur, 0.0, Vector2.ZERO, "hit_weak", lag + 0.03)
+		_impact(cur, 0.0, Vector2.ZERO, "weak_cut" if _card_snd(kind) in ["c_blade", "c_snip", "c_thread"] else "hit_weak", lag + 0.03)
 	if mult > 1.0:
 		_fx("crit", hex_to_pixel(ghost) + Vector2(-6, 10), 1.19)
 	else:
@@ -4991,7 +4991,7 @@ func _hurt_me(n: int, why := "") -> void:
 	if n <= 0 or game_over:
 		return
 	player_hp -= n
-	_impact(-1, 3.0 if n >= 10 else (2.0 if why == "" else 0.8), hex_to_pixel(player) - hex_to_pixel(ghost), "hit_me")
+	_impact(-1, 3.0 if n >= 10 else (2.0 if why == "" else 0.8), hex_to_pixel(player) - hex_to_pixel(ghost), "" if why == "" and g["name"] in NO_THUD else "hit_me")
 	_float(("-%d %s" % [n, why]).strip_edges(), hex_to_pixel(player) + Vector2(-16, -34), Color(1, 0.35, 0.35))
 	if why != "":
 		battle_log.append("%d턴 나: %s 피해 %d" % [turn, why, n])
@@ -6515,7 +6515,8 @@ func _skills(gd: Dictionary) -> Dictionary:
 const CARD_SND := {"salt": "c_grain", "pat": "c_grain", "peach": "c_wood", "bell": "c_bell", "arrow": "c_arrow", "talisman": "c_paper", "silver": "c_blade", "a_rust": "c_blade", "g_fork": "c_blade", "s_finish": "c_snip", "b_snip": "c_snip",
 	"water": "c_water", "g_rain": "c_water", "s_shower": "c_water", "b_pour": "c_water", "g_flame": "c_fire", "b_ember": "c_fire", "s_firewind": "c_fire", "s_ash": "c_fire",
 	"a_thread": "c_thread", "b_knot": "c_thread", "s_play": "c_thread", "g_star": "c_glass", "g_far": "c_glass", "b_mirror": "c_glass"}
-const SND_VOL := {"hit_me": -7.0, "hit_weak": -8.0}   # 다른 소리에 겹쳐 나는 것은 작게
+const NO_THUD := ["녹슨 가위", "버려진 인형"]   # 날붙이와 솜은 맞을 때 퍽 소리 없음
+const SND_VOL := {"hit_me": -7.0, "hit_weak": -8.0, "weak_cut": -8.0}   # 다른 소리에 겹쳐 나는 것은 작게
 var hit_card := ""
 var hit_card_f := -1
 
