@@ -30,7 +30,7 @@ const LUCK_OBJECTS := {
 	"끊어진 끈": {"han": "집착", "bonus": 20},
 	"제삿밥 그릇": {"han": "분노", "bonus": 20},
 }
-const VERSION := "12-26 진짜 소리"
+const VERSION := "12-26 소리 다르게"
 const SAVE_PATH := "user://mugarok.json"
 const RUNS_PATH := "user://runs.json"
 
@@ -1459,7 +1459,9 @@ func hit_ghost(kind: String, base: float) -> void:
 	_float("-%d %s" % [int(dmg), word], hex_to_pixel(ghost) + Vector2(-30, -40), fcol)
 	var lag := ATK_FRAME_TIME * 2.0 if atk_anim_t == 0.0 else 0.0   # 휘두르는 팔이 닿을 때까지
 	floats[-1]["t"] = -lag
-	_impact(cur, 2.0 if mult > 1.0 else 1.0, hex_to_pixel(ghost) - hex_to_pixel(player), "hit_weak" if mult > 1.0 else "hit_foe", lag)
+	_impact(cur, 2.0 if mult > 1.0 else 1.0, hex_to_pixel(ghost) - hex_to_pixel(player), _card_snd(kind), lag)
+	if mult > 1.0:
+		_impact(cur, 0.0, Vector2.ZERO, "hit_weak", lag + 0.03)
 	if mult > 1.0:
 		_fx("crit", hex_to_pixel(ghost) + Vector2(-6, 10), 1.19)
 	else:
@@ -2461,6 +2463,8 @@ func _play_card(idx: int, h: Vector2i) -> void:
 	if not can_afford(id):
 		message = "토큰이 모자라요"
 		return
+	hit_card = id
+	hit_card_f = Engine.get_process_frames()
 	if CARDS[id]["type"] == "attack":
 		# 공격 동작 (Gemini 4장): 겨누는 칸 쪽을 보게 좌우를 뒤집음
 		atk_anim_t = 0.0
@@ -6507,6 +6511,19 @@ func _pat_name(gd: Dictionary, pn: String) -> String:
 func _skills(gd: Dictionary) -> Dictionary:
 	return SKILL.get(String(gd["name"]).split(" (")[0], {})   # "깨진 거울 (우두머리)" 도 같은 기술
 
+# 카드마다 때리는 소리 (재질)
+const CARD_SND := {"salt": "c_grain", "pat": "c_grain", "peach": "c_wood", "bell": "c_bell", "arrow": "c_arrow", "talisman": "c_paper", "silver": "c_blade", "a_rust": "c_blade", "g_fork": "c_blade", "s_finish": "c_snip", "b_snip": "c_snip",
+	"water": "c_water", "g_rain": "c_water", "s_shower": "c_water", "b_pour": "c_water", "g_flame": "c_fire", "b_ember": "c_fire", "s_firewind": "c_fire", "s_ash": "c_fire",
+	"a_thread": "c_thread", "b_knot": "c_thread", "s_play": "c_thread", "g_star": "c_glass", "g_far": "c_glass", "b_mirror": "c_glass"}
+const SND_VOL := {"hit_me": -7.0, "hit_weak": -8.0}   # 다른 소리에 겹쳐 나는 것은 작게
+var hit_card := ""
+var hit_card_f := -1
+
+func _card_snd(kind: String) -> String:
+	if hit_card_f == Engine.get_process_frames():
+		return CARD_SND.get(hit_card, "hit_foe")
+	return "c_paper" if kind == "진" else ("c_glass" if kind == "되비춤" else "hit_foe")
+
 func _headless() -> bool:
 	return DisplayServer.get_name() == "headless"
 
@@ -6526,7 +6543,7 @@ func _play(id: String, vol := -3.0) -> void:
 	var pl: AudioStreamPlayer = snd_list.pop_front()
 	snd_list.append(pl)
 	pl.stream = snd_res[id]
-	pl.volume_db = vol
+	pl.volume_db = SND_VOL.get(id, vol)
 	pl.pitch_scale = randf_range(0.95, 1.05)
 	pl.play()
 
@@ -6551,7 +6568,8 @@ func _hit_step(delta: float) -> float:
 		w["lag"] = float(w["lag"]) - delta
 		if float(w["lag"]) <= 0.0:
 			hits_wait.erase(w)
-			hits[w["who"]] = {"t": 0.0, "dir": w["dir"], "p": w["p"], "flash": w["flash"]}
+			if float(w["p"]) > 0.0 or not hits.has(w["who"]):   # 소리만 겹칠 때는 밀림을 지우지 않음
+				hits[w["who"]] = {"t": 0.0, "dir": w["dir"], "p": w["p"], "flash": w["flash"]}
 			if float(w["p"]) > 0.0:
 				shake_t = 0.0
 				shake_p = w["p"]
